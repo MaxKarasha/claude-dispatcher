@@ -224,3 +224,30 @@ def test_short_path_keeps_tail():
     s = short_path(p, limit=30)
     assert s.endswith("0. My projects/english-grammar") or s.endswith("/english-grammar")
     assert s.startswith("…") and len(s) <= 30
+
+
+async def test_ukrainian_layout_pin_key(five):
+    app = CdpApp()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.press("right", "right", "з")
+        assert names_of(app)[0] == "blog"
+
+
+async def test_open_tab_error_does_not_crash_sessions(fake_sessions, monkeypatch):
+    def boom(s):
+        raise OSError("Warp не запущено")
+    monkeypatch.setattr(sess_mod, "open_in_tab", boom)
+    app = CdpApp(start_screen="sessions")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("enter")
+        assert "Warp не запущено" in app.screen.hint
+
+
+async def test_survey_fits_narrow_terminal(five):
+    app = CdpApp()
+    async with app.run_test(size=(50, 30)) as pilot:
+        await pilot.press("enter")
+        await pilot.pause()
+        box = app.screen.query_one("#survey")
+        assert box.region.right <= 50

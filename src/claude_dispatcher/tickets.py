@@ -78,8 +78,18 @@ def update(tid: str, **fields) -> Ticket:
     return _write(replace(get(tid), **fields, updated_at=_now()))
 
 
-def wait_for(tid: str, statuses: set[str], timeout: float = 15.0) -> Ticket:
-    """Чекає, поки квиток перейде в один зі станів; інакше позначає його failed."""
+def claim(tid: str) -> bool:
+    """Атомарно «забирає» квиток: True лише для першого, хто спитав (вкладка або запасний шлях)."""
+    try:
+        fd = os.open(_dir() / f"{tid}.claim", os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    os.close(fd)
+    return True
+
+
+def wait_for(tid: str, statuses: set[str], timeout: float = 15.0, mark_failed: bool = True) -> Ticket:
+    """Чекає, поки квиток перейде в один зі станів; інакше (якщо mark_failed) позначає його failed."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         t = get(tid)
@@ -87,7 +97,7 @@ def wait_for(tid: str, statuses: set[str], timeout: float = 15.0) -> Ticket:
             return t
         time.sleep(0.1)
     t = get(tid)
-    if t.status in statuses:
+    if t.status in statuses or not mark_failed:
         return t
     return update(tid, status="failed", error=f"Сесія не підтвердила старт за {timeout:g} с")
 
@@ -100,7 +110,11 @@ def list_recent(days: int = 1) -> list[Ticket]:
             t = Ticket(**json.loads(f.read_text(encoding="utf-8")))
         except (OSError, ValueError, TypeError):
             continue
-        if datetime.fromisoformat(t.updated_at).astimezone() >= since:
+        try:
+            recent = datetime.fromisoformat(t.updated_at).astimezone() >= since
+        except ValueError:
+            continue
+        if recent:
             out.append(t)
     return sorted(out, key=lambda t: t.created_at, reverse=True)
 
@@ -114,7 +128,12 @@ def cleanup(days: int = 7) -> int:
             t = Ticket(**json.loads(f.read_text(encoding="utf-8")))
         except (OSError, ValueError, TypeError):
             continue
-        if t.status in FINISHED and datetime.fromisoformat(t.updated_at).astimezone() < since:
+        try:
+            old = datetime.fromisoformat(t.updated_at).astimezone() < since
+        except ValueError:
+            old = True
+        if t.status in FINISHED and old:
             f.unlink(missing_ok=True)
+            (f.parent / f"{t.id}.claim").unlink(missing_ok=True)
             n += 1
     return n

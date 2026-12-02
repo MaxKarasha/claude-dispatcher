@@ -52,14 +52,18 @@ class SurveyScreen(ModalScreen[Answers | None]):
         t = Text()
         t.append(self.title_text, style="bold white")
         t.append(f"   {self.subtitle}\n\n", style="#8a8f98")
+        narrow = self.app.size.width < 70
+        pad = 14 if narrow else 22
         for i, q in enumerate(self.questions):
             current = getattr(self.answers, q)
             t.append("❯ " if i == self.row else "  ", style=ACCENT)
             t.append(f"{LABELS[q]:<10}", style="bold")
+            if narrow:
+                t.append("\n    ")
             for value, label in OPTIONS[q]:
                 on = value == current
                 t.append("● " if on else "○ ", style=ACCENT if on else "#6b7079")
-                t.append(f"{label:<22}", style="white" if on else "#6b7079")
+                t.append(f"{label:<{pad}}", style="white" if on else "#6b7079")
             t.append("\n")
         if not self.questions:
             t.append("Питань немає — Enter, щоб стартувати.\n", style="#8a8f98")

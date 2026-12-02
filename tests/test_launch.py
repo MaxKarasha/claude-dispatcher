@@ -99,6 +99,7 @@ def test_open_tab_quotes_path_with_space_and_cyrillic(tmp_path, monkeypatch):
 
 
 def test_run_ticket_marks_started_and_execs(proj, monkeypatch):
+    monkeypatch.setattr(launch.shutil, "which", lambda n: "/usr/local/bin/claude")
     t = _ticket(project=str(proj.path), name="нотатки", where="tab")
     seen = {}
     monkeypatch.setattr(launch.os, "chdir", lambda p: seen.setdefault("cwd", p))

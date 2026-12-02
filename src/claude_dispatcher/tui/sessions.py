@@ -19,6 +19,9 @@ class SessionsScreen(Screen):
         Binding("r", "refresh", show=False),
         Binding("tab", "projects", show=False, priority=True),
         Binding("q", "quit", show=False),
+        Binding("ч", "stop", show=False),
+        Binding("к", "refresh", show=False),
+        Binding("й", "quit", show=False),
     ]
 
     def __init__(self):
@@ -100,7 +103,11 @@ class SessionsScreen(Screen):
         if s.kind != "background":
             self._set_hint(f"«{s.project or s.name}» уже у вкладці чи вікні — лише перегляд.")
             return
-        sess.open_in_tab(s)
+        try:
+            sess.open_in_tab(s)
+        except Exception as e:  # Warp не запущено, open упав тощо — не валимо TUI
+            self._set_hint(f"✖ Не вдалося відкрити вкладку: {e}")
+            return
         self._set_hint(f"✔ «{s.project or s.name}» відкрито у новій вкладці Warp.")
 
     def action_stop(self) -> None:
@@ -113,7 +120,11 @@ class SessionsScreen(Screen):
 
         def done(yes: bool) -> None:
             if yes:
-                sess.stop(s)
+                try:
+                    sess.stop(s)
+                except Exception as e:
+                    self._set_hint(f"✖ Не вдалося зупинити: {e}")
+                    return
                 self.load()
 
         self.app.push_screen(ConfirmScreen(f"Зупинити фонову сесію «{s.project or s.name}»?\nРозмова збережеться."), done)

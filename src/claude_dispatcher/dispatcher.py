@@ -36,6 +36,11 @@ def ensure_hub(force: bool = False) -> Path:
 
 
 def run() -> NoReturn:
+    import shutil
+
+    if shutil.which("claude") is None:
+        print("cdp: команду claude не знайдено в PATH — встанови Claude Code або додай його в PATH.", file=sys.stderr)
+        raise SystemExit(127)
     hub = ensure_hub()
     print(f"✔ Тека диспетчера: {hub}")
     print(f"✔ Remote Control: сервер «{SERVER_NAME}» — у простої без сесії Claude (≈150 МБ)")

@@ -17,6 +17,10 @@ from .paths import config_dir, state_dir
 QUESTIONS = ("session", "remote_control", "where")
 
 
+class ConfigError(Exception):
+    """config.toml не читається — повідомлення для людини, без траси."""
+
+
 @dataclass(frozen=True)
 class Answers:
     session: Literal["new", "continue"] = "new"
@@ -34,9 +38,10 @@ class Config:
 def _answers_from(d: dict, base: Answers) -> Answers:
     session = d.get("session", base.session)
     where = d.get("where", base.where)
+    rc = d.get("remote_control", base.remote_control)
     return Answers(
         session=session if session in ("new", "continue") else base.session,
-        remote_control=bool(d.get("remote_control", base.remote_control)),
+        remote_control=rc if isinstance(rc, bool) else base.remote_control,
         where=where if where in ("here", "tab") else base.where,
     )
 
@@ -45,15 +50,19 @@ def load() -> Config:
     f = config_dir() / "config.toml"
     if not f.exists():
         return Config()
-    doc = tomlkit.parse(f.read_text(encoding="utf-8")).unwrap()
-    survey = doc.get("survey", {})
-    defaults = doc.get("defaults", {})
-    ask = [q for q in survey.get("ask", QUESTIONS) if q in QUESTIONS]
+    try:
+        doc = tomlkit.parse(f.read_text(encoding="utf-8")).unwrap()
+    except Exception as e:
+        raise ConfigError(f"{f}: {e}. Виправ файл і спробуй ще раз.") from e
+    survey = doc.get("survey") if isinstance(doc.get("survey"), dict) else {}
+    defaults = doc.get("defaults") if isinstance(doc.get("defaults"), dict) else {}
+    raw_ask = survey.get("ask", list(QUESTIONS))
+    ask = [q for q in raw_ask if q in QUESTIONS] if isinstance(raw_ask, list) else list(QUESTIONS)
     pm = defaults.get("permission_mode")
     return Config(
         ask=ask,
         defaults=_answers_from(defaults, Answers()),
-        permission_mode=None if pm in (None, "", "default") else pm,
+        permission_mode=pm if isinstance(pm, str) and pm not in ("", "default") else None,
     )
 
 
@@ -63,9 +72,10 @@ def _answers_file() -> Path:
 
 def _read_all() -> dict:
     try:
-        return json.loads(_answers_file().read_text(encoding="utf-8"))
+        data = json.loads(_answers_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
 
 
 def load_answers(path: Path) -> Answers | None:

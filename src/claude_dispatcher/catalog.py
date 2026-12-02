@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import tomlkit
+import tomlkit.exceptions
+import tomlkit.items
 
 from . import history
 from .history import norm
@@ -23,6 +25,10 @@ HEADER = (
     "permission_mode, note. Нові теки з історії Claude дописуються в кінець."
 )
 FIELDS = ("name", "pinned", "archived", "permission_mode", "note")
+
+
+class CatalogError(Exception):
+    """projects.toml не читається — повідомлення для людини, без траси."""
 
 
 @dataclass
@@ -49,7 +55,10 @@ def _read_doc() -> tomlkit.TOMLDocument | None:
     f = catalog_path()
     if not f.exists():
         return None
-    return tomlkit.parse(f.read_text(encoding="utf-8"))
+    try:
+        return tomlkit.parse(f.read_text(encoding="utf-8"))
+    except (tomlkit.exceptions.TOMLKitError, UnicodeDecodeError) as e:
+        raise CatalogError(f"{f}: {e}. Виправ файл (cdp edit) і спробуй ще раз.") from e
 
 
 def _write_doc(doc: tomlkit.TOMLDocument) -> None:
@@ -64,7 +73,15 @@ def _write_doc(doc: tomlkit.TOMLDocument) -> None:
 def _projects(doc: tomlkit.TOMLDocument):
     if "project" not in doc:
         doc.append("project", tomlkit.aot())
+    if not isinstance(doc["project"], tomlkit.items.AoT):
+        raise CatalogError(f"{catalog_path()}: «project» має бути масивом таблиць [[project]]. Виправ файл (cdp edit).")
     return doc["project"]
+
+
+def _items(doc) -> list:
+    """Записи [[project]]; усе інше під ключем project ігнорується."""
+    raw = doc.get("project", [])
+    return [t for t in raw if hasattr(t, "get")] if isinstance(raw, list) else []
 
 
 def _entry(t) -> Entry | None:
@@ -72,13 +89,15 @@ def _entry(t) -> Entry | None:
     if not isinstance(path, str) or not path.strip():
         return None
     p = norm(path)
+    pm = t.get("permission_mode")
+    note = t.get("note")
     return Entry(
         path=p,
         name=str(t.get("name") or p.name),
-        pinned=bool(t.get("pinned", False)),
-        archived=bool(t.get("archived", False)),
-        permission_mode=t.get("permission_mode") or None,
-        note=t.get("note") or None,
+        pinned=t.get("pinned") is True,
+        archived=t.get("archived") is True,
+        permission_mode=str(pm) if isinstance(pm, str) and pm and pm != "default" else None,
+        note=str(note) if isinstance(note, str) and note else None,
     )
 
 
@@ -104,7 +123,7 @@ def load() -> list[Entry]:
     if doc is None:
         sync_from_history()
         doc = _read_doc() or _new_doc()
-    return [e for t in doc.get("project", []) if (e := _entry(t))]
+    return [e for t in _items(doc) if (e := _entry(t))]
 
 
 def sync_from_history() -> list[Entry]:
@@ -113,7 +132,7 @@ def sync_from_history() -> list[Entry]:
     created = doc is None
     if created:
         doc = _new_doc()
-    known = {e.path for t in doc.get("project", []) if (e := _entry(t))}
+    known = {e.path for t in _items(doc) if (e := _entry(t))}
     known.add(norm(config_dir() / "hub"))  # тека диспетчера — не проєкт
     added = []
     for path in history.scan():
@@ -129,7 +148,7 @@ def sync_from_history() -> list[Entry]:
 def add(path: Path, name: str | None = None) -> Entry:
     p = norm(path)
     doc = _read_doc() or _new_doc()
-    if any((e := _entry(t)) and e.path == p for t in doc.get("project", [])):
+    if any((e := _entry(t)) and e.path == p for t in _items(doc)):
         raise ValueError(f"Проєкт уже є в каталозі: {_display(p)}")
     e = _append(doc, p, name or p.name)
     _write_doc(doc)
@@ -145,7 +164,7 @@ def update(path: Path, **fields) -> Entry:
     doc = _read_doc()
     if doc is None:
         raise KeyError(_display(p))
-    for t in doc.get("project", []):
+    for t in _items(doc):
         e = _entry(t)
         if e and e.path == p:
             for k, v in fields.items():

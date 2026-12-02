@@ -32,6 +32,7 @@ def test_hub_settings_allow_only_cdp(tmp_env):
 
 
 def test_run_execs_remote_control_in_hub(tmp_env, monkeypatch, capsys):
+    monkeypatch.setattr("shutil.which", lambda n: "/usr/local/bin/claude")
     seen = {}
     monkeypatch.setattr(dispatcher.os, "chdir", lambda p: seen.setdefault("cwd", p))
 
@@ -45,3 +46,10 @@ def test_run_execs_remote_control_in_hub(tmp_env, monkeypatch, capsys):
     assert seen["cwd"] == config_dir() / "hub"
     assert seen["argv"] == ["claude", "remote-control", "--name", "Диспетчер", "--no-create-session-in-dir"]
     assert "Диспетчер" in capsys.readouterr().out
+
+
+def test_run_without_claude_exits_127(tmp_env, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda n: None)
+    with pytest.raises(SystemExit) as e:
+        dispatcher.run()
+    assert e.value.code == 127

@@ -134,6 +134,9 @@ def resolve(query: str, archived: bool = False) -> Project:
     as_path = norm(q)
     exact = [p for p in projects if p.path == as_path]
     if not exact:
+        shown = display_names(projects)
+        exact = [p for p in projects if shown[p.path].lower() == q.lower()]
+    if not exact:
         exact = [p for p in projects if p.name.lower() == q.lower()]
     if not exact:
         ql = q.lower()

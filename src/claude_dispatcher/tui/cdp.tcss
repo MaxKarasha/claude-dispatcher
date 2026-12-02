@@ -48,6 +48,7 @@ SurveyScreen, PromptScreen, ConfirmScreen {
 }
 #survey, #prompt, #confirm {
     width: 80;
+    max-width: 100%;
     height: auto;
     border: round #d97757;
     padding: 1 2;

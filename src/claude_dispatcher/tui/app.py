@@ -48,8 +48,14 @@ class CdpApp(App[LaunchRequest | None]):
 
 
 def run(initial_query: str | None = None, start_screen: str = "projects") -> int:
-    from .. import config, launch, registry
+    from .. import catalog, config, launch, registry
 
+    try:
+        catalog.load()
+        config.load()
+    except (catalog.CatalogError, config.ConfigError) as e:
+        print(f"cdp: {e}")
+        return 2
     req = CdpApp(initial_query, start_screen).run()
     if req is None:
         return 0

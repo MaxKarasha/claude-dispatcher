@@ -124,6 +124,11 @@ def cmd_start(a) -> int:
         ans = replace(ans, remote_control=a.rc)
     if a.cont:
         ans = replace(ans, session="continue")
+    import os
+
+    interactive = sys.stdout.isatty() and not a.json and os.environ.get("CDP_ORIGIN") != "dispatcher"
+    if ans.where == "here" and not interactive:
+        ans = replace(ans, where="tab")  # без термінала «тут» неможливо: запускаємо у вкладці
     if ans.where == "here":
         launch.exec_here(p, ans, permission_mode=cfg.permission_mode)
     t = launch.start(p, ans, permission_mode=cfg.permission_mode)
@@ -183,10 +188,12 @@ def cmd_sessions(a) -> int:
 def cmd_open(a) -> int:
     from . import sessions
 
+    import subprocess
+
     try:
         s = sessions.find(a.session)
         sessions.open_in_tab(s)
-    except (LookupError, ValueError, sessions.SessionsUnavailable) as e:
+    except (LookupError, ValueError, OSError, subprocess.SubprocessError, sessions.SessionsUnavailable) as e:
         print(str(e), file=sys.stderr)
         return 1
     print(f"✔ {s.project or s.name}: відкрито у вкладці Warp")
@@ -273,4 +280,11 @@ def main(argv: list[str] | None = None) -> int:
 
         return run(initial_query=" ".join(argv) or None)
     args = parser.parse_args(argv)
-    return args.func(args)
+    from .catalog import CatalogError
+    from .config import ConfigError
+
+    try:
+        return args.func(args)
+    except (CatalogError, ConfigError) as e:
+        _emit({"status": "config-error", "error": str(e)}, getattr(args, "json", False), f"cdp: {e}")
+        return 2

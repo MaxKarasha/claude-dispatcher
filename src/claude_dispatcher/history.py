@@ -16,7 +16,7 @@ MAX_BYTES = 256 * 1024
 
 def norm(p: str | Path) -> Path:
     """Абсолютний шлях без `~` і зайвих `..`; симлінки не розкриваються."""
-    return Path(os.path.normpath(os.path.expanduser(str(p))))
+    return Path(os.path.abspath(os.path.expanduser(str(p))))
 
 
 def _cwd_from(f: Path) -> str | None:

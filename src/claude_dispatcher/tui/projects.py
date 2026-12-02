@@ -96,6 +96,12 @@ class ProjectsScreen(Screen):
         Binding("n", "new", show=False),
         Binding("tab", "sessions", show=False, priority=True),
         Binding("q", "quit", show=False),
+        # українська розкладка: ті самі фізичні клавіші
+        Binding("з", "pin", show=False),
+        Binding("к", "rename", show=False),
+        Binding("ф", "archive", show=False),
+        Binding("т", "new", show=False),
+        Binding("й", "quit", show=False),
     ]
 
     def __init__(self, initial_query: str | None = None):
