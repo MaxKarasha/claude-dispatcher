@@ -166,6 +166,10 @@ def cmd_sessions(a) -> int:
     if a.json:
         print(json.dumps([sessions.to_json(s) for s in ss], ensure_ascii=False))
         return 0
+    if sys.stdout.isatty() and not a.plain:
+        from .tui.app import run
+
+        return run(start_screen="sessions")
     if not ss:
         print("Живих сесій Claude немає.")
     for s in ss:
@@ -243,6 +247,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("sessions", help="живі сесії Claude")
     s.add_argument("--json", action="store_true")
+    s.add_argument("--plain", action="store_true", help="простий текст без TUI")
     s.set_defaults(func=cmd_sessions)
 
     s = sub.add_parser("open", help="відкрити фонову сесію у вкладці Warp")

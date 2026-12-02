@@ -56,3 +56,15 @@ SurveyScreen, PromptScreen, ConfirmScreen {
 #prompt Input {
     margin-top: 1;
 }
+#summary {
+    height: 1;
+    margin: 0 1 1 1;
+}
+#sessions {
+    height: 1fr;
+    margin: 0 1;
+}
+#hint {
+    height: 2;
+    margin: 1 1 0 1;
+}

@@ -140,3 +140,87 @@ async def test_initial_query_single_match_opens_survey(five):
     app = CdpApp(initial_query="landing")
     async with app.run_test(size=(120, 40)):
         assert app.screen.__class__.__name__ == "SurveyScreen"
+
+
+# ---- екран сесій ----
+
+from datetime import datetime
+from pathlib import Path
+
+from claude_dispatcher import sessions as sess_mod
+from claude_dispatcher.sessions import LiveSession
+
+
+def _live(name, kind, short):
+    return LiveSession(pid=1, short_id=short, session_id=short + "-x", name=name, cwd=Path(f"/w/{name}"), kind=kind,
+                       status="idle", started_at=datetime(2026, 12, 2, 8, 12), rss_mb=400.0, project=name, from_phone=kind == "background")
+
+
+@pytest.fixture
+def fake_sessions(five, monkeypatch):
+    state = {"list": [_live("shop-api", "background", "378e5faa"), _live("blog", "interactive", "8e04c1ce")],
+             "opened": [], "stopped": []}
+    monkeypatch.setattr(sess_mod, "list_live", lambda: list(state["list"]))
+    monkeypatch.setattr(sess_mod, "open_in_tab", lambda s: state["opened"].append(s.short_id))
+
+    def stop(s):
+        state["stopped"].append(s.short_id)
+        state["list"] = [x for x in state["list"] if x.short_id != s.short_id]
+    monkeypatch.setattr(sess_mod, "stop", stop)
+    return state
+
+
+async def test_tab_switches_screens(fake_sessions):
+    app = CdpApp()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.press("tab")
+        assert app.screen.__class__.__name__ == "SessionsScreen"
+        await pilot.press("tab")
+        assert app.screen.__class__.__name__ == "ProjectsScreen"
+
+
+async def test_enter_on_background_opens_tab(fake_sessions):
+    app = CdpApp(start_screen="sessions")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("enter")
+        assert fake_sessions["opened"] == ["378e5faa"]
+
+
+async def test_enter_on_interactive_shows_hint(fake_sessions):
+    app = CdpApp(start_screen="sessions")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("down", "enter")
+        assert fake_sessions["opened"] == []
+        assert "лише перегляд" in app.screen.hint
+
+
+async def test_x_asks_confirmation_then_stops(fake_sessions):
+    app = CdpApp(start_screen="sessions")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("x")
+        assert fake_sessions["stopped"] == []
+        await pilot.press("y")
+        await pilot.pause()
+        assert fake_sessions["stopped"] == ["378e5faa"]
+        assert app.screen.row_count() == 1
+
+
+async def test_unavailable_shows_message(five, monkeypatch):
+    def boom():
+        raise sess_mod.SessionsUnavailable("Команду claude не знайдено в PATH")
+    monkeypatch.setattr(sess_mod, "list_live", boom)
+    app = CdpApp(start_screen="sessions")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        assert "claude не знайдено" in app.screen.hint
+
+
+def test_short_path_keeps_tail():
+    from claude_dispatcher.tui.projects import short_path
+    p = Path.home() / "Documents" / "Developing" / "Git" / "0. My projects" / "english-grammar"
+    s = short_path(p, limit=30)
+    assert s.endswith("0. My projects/english-grammar") or s.endswith("/english-grammar")
+    assert s.startswith("…") and len(s) <= 30

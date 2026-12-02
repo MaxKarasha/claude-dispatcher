@@ -33,7 +33,15 @@ class CdpApp(App[LaunchRequest | None]):
             self.action_show_sessions()
 
     def action_show_sessions(self) -> None:
-        self.notify("Екран сесій — незабаром. Поки що: cdp sessions --json", timeout=3)
+        from .sessions import SessionsScreen
+
+        self.push_screen(SessionsScreen())
+
+    def action_show_projects(self) -> None:
+        if len(self.screen_stack) > 2:
+            self.pop_screen()
+        else:
+            self.switch_screen(ProjectsScreen())
 
     def finish(self, path: Path, answers: Answers) -> None:
         self.exit(LaunchRequest(project_path=path, answers=answers))

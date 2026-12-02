@@ -34,10 +34,14 @@ def ago(dt: datetime | None) -> str:
     return f"{days} дн. тому" if days < 30 else dt.strftime("%d.%m.%Y")
 
 
-def short_path(p: Path) -> str:
+def short_path(p: Path, limit: int | None = None) -> str:
+    """Шлях із `~`; якщо довший за limit — зберігає кінець: «…/Git/0. My projects»."""
     home = str(Path.home())
     s = str(p)
-    return "~" + s[len(home):] if s.startswith(home + "/") else s
+    s = "~" + s[len(home):] if s.startswith(home + "/") else s
+    if limit and len(s) > limit:
+        s = "…" + s[-(limit - 1):]
+    return s
 
 
 def keys_line(keys: list[tuple[str, str]]) -> Text:
@@ -60,7 +64,8 @@ class Card(Static):
         if p.pinned:
             title.append("★ ", style="yellow")
         title.append(self.display_name, style="bold white")
-        path = Text(short_path(p.path), style="#8a8f98", no_wrap=True, overflow="ellipsis")
+        width = max(10, self.size.width - 4) if self.size.width else 30
+        path = Text(short_path(p.path, limit=width), style="#8a8f98", no_wrap=True, overflow="ellipsis")
         if not p.exists:
             repo = Text("ще не створено", style=f"italic {ACCENT}", no_wrap=True)
         elif p.repo:
