@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="720" viewBox="0 0 360 720" font-family="-apple-system, Segoe UI, Roboto, sans-serif">
+<rect x="4" y="4" width="352" height="712" rx="44" fill="#16181d" stroke="#3a3d45" stroke-width="3"/>
+<rect x="130.0" y="18" width="100" height="24" rx="12" fill="#000"/>
+<text x="180.0" y="78" fill="#e6e6e6" font-size="16" font-weight="600" text-anchor="middle">Диспетчер</text>
+<text x="180.0" y="98" fill="#8a8f98" font-size="11" text-anchor="middle">Remote Control · Мак удома</text>
+<line x1="24" y1="112" x2="336" y2="112" stroke="#2a2d34"/>
+<rect x="223.2" y="132" width="112.80000000000001" height="34" rx="14" fill="#d97757"/>
+<text x="235.2" y="154" fill="#fff" font-size="13">новий проєкт</text>
+<rect x="24" y="178" width="270" height="70" rx="14" fill="#262a31"/>
+<text x="36" y="200" fill="#e6e6e6" font-size="13">1 shop-api · 2 mobile-app · 3 blog</text>
+<text x="36" y="218" fill="#e6e6e6" font-size="13">4 notes · 5 infra · 6 landing</text>
+<text x="36" y="236" fill="#e6e6e6" font-size="13">або напиши частину назви</text>
+<rect x="304.6" y="260" width="31.4" height="34" rx="14" fill="#d97757"/>
+<text x="316.6" y="282" fill="#fff" font-size="13">2</text>
+<rect x="24" y="306" width="268.20000000000005" height="52" rx="14" fill="#262a31"/>
+<text x="36" y="328" fill="#e6e6e6" font-size="13">mobile-app (⎇ feature/push).</text>
+<text x="36" y="346" fill="#e6e6e6" font-size="13">Нова сесія чи продовжити останню?</text>
+<rect x="282.4" y="370" width="53.6" height="34" rx="14" fill="#d97757"/>
+<text x="294.4" y="392" fill="#fff" font-size="13">нова</text>
+<rect x="24" y="416" width="268.20000000000005" height="70" rx="14" fill="#262a31"/>
+<text x="36" y="438" fill="#e6e6e6" font-size="13">✔ Відкрив вкладку Warp.</text>
+<text x="36" y="456" fill="#e6e6e6" font-size="13">Сесія «mobile-app» уже в списку</text>
+<text x="36" y="474" fill="#e6e6e6" font-size="13">сесій застосунку — переходь туди.</text>
+<rect x="20" y="644" width="320" height="44" rx="22" fill="#262a31"/>
+<text x="40" y="672" fill="#6b7079" font-size="13">Повідомлення…</text>
+</svg>

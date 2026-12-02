@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+dist/
+build/
+bench/watcher/build/
+.superpowers/
+.DS_Store
