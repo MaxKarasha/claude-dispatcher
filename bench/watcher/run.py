@@ -1,12 +1,21 @@
+"""Заміри сторожа на різних мовах.
+
+Збірка (з bench/watcher/):
+  mkdir -p build && swiftc -O watch.swift -o build/watch-swift
+  dotnet publish watch.csproj -c Release -r osx-arm64 -p:PublishAot=true -p:InvariantGlobalization=true -o build/aot
+  dotnet publish watch.csproj -c Release -o build/jit
+Запуск:  python3 run.py [секунд]
+"""
 import subprocess, time, sys, os
+HERE = os.path.dirname(os.path.abspath(__file__))
 cmds = {
- "Swift":        [f"{sys.argv[1]}/swift/watch"],
- ".NET AOT":     [f"{sys.argv[1]}/dotnet/out-aot/watch"],
- ".NET (JIT)":   ["dotnet", f"{sys.argv[1]}/dotnet/out-jit/watch.dll"],
- "Python":       ["python3", "-I", f"{sys.argv[1]}/py/watch.py"],
- "Node.js":      ["node", f"{sys.argv[1]}/node/watch.mjs"],
+ "Swift":        [f"{HERE}/build/watch-swift"],
+ ".NET AOT":     [f"{HERE}/build/aot/watch"],
+ ".NET (JIT)":   ["dotnet", f"{HERE}/build/jit/watch.dll"],
+ "Python":       ["python3", "-I", f"{HERE}/watch.py"],
+ "Node.js":      ["node", f"{HERE}/watch.mjs"],
 }
-DUR = int(sys.argv[2]) if len(sys.argv) > 2 else 60
+DUR = int(sys.argv[1]) if len(sys.argv) > 1 else 60
 def cpu_s(pid):
     t = subprocess.run(["ps","-o","time=","-p",str(pid)],capture_output=True,text=True).stdout.strip()
     m, s = t.split(":"); return int(m)*60+float(s)
