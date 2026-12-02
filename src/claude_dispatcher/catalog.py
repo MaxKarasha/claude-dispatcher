@@ -114,6 +114,7 @@ def sync_from_history() -> list[Entry]:
     if created:
         doc = _new_doc()
     known = {e.path for t in doc.get("project", []) if (e := _entry(t))}
+    known.add(norm(config_dir() / "hub"))  # тека диспетчера — не проєкт
     added = []
     for path in history.scan():
         if path in known or not path.is_dir():

@@ -193,9 +193,13 @@ def cmd_open(a) -> int:
     return 0
 
 
-def _todo(a) -> int:
-    print(f"{a.command}: ще не реалізовано", file=sys.stderr)
-    return 2
+def cmd_dispatcher(a) -> int:
+    from . import dispatcher
+
+    if a.reset_hub:
+        dispatcher.ensure_hub(force=True)
+    dispatcher.run()
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -254,7 +258,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("session", help="id або назва сесії")
     s.set_defaults(func=cmd_open)
 
-    sub.add_parser("dispatcher", help="запустити диспетчер (сервер Remote Control)").set_defaults(func=_todo)
+    s = sub.add_parser("dispatcher", help="запустити диспетчер (сервер Remote Control)")
+    s.add_argument("--reset-hub", action="store_true", help="перезаписати CLAUDE.md і settings.json хабу шаблонами")
+    s.set_defaults(func=cmd_dispatcher)
     return p
 
 

@@ -121,3 +121,10 @@ def test_claude_json_skips_root_and_home(tmp_env):
     from pathlib import Path
     tmp_env["claude_json"].write_text(json.dumps({"projects": {"/": {}, str(Path.home()): {}}}))
     assert history.scan() == {}
+
+
+def test_sync_skips_dispatcher_hub(tmp_env):
+    hub = config_dir() / "hub"
+    hub.mkdir(parents=True)
+    add_history(tmp_env["claude"], hub)
+    assert catalog.sync_from_history() == []

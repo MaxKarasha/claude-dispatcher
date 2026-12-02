@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./cdp list*)",
+      "Bash(./cdp sessions*)",
+      "Bash(./cdp start*)",
+      "Bash(./cdp status*)"
+    ]
+  },
+  "env": {
+    "CDP_ORIGIN": "dispatcher"
+  }
+}
