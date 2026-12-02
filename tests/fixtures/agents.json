@@ -1,0 +1,6 @@
+[
+ {"pid": 101, "cwd": "/work/blog", "kind": "interactive", "startedAt": 1796000000000, "sessionId": "8e04c1ce-0284-4d74-ab5a-4214ebb5d712", "name": "blog", "status": "busy"},
+ {"pid": 102, "id": "378e5faa", "cwd": "/work/shop-api", "kind": "background", "startedAt": 1796100000000, "sessionId": "378e5faa-a8a9-491a-9aee-fdef94231936", "name": "shop-api", "status": "idle", "state": "blocked"},
+ {"pid": 103, "cwd": "/work/mobile-app", "kind": "interactive", "startedAt": 1796200000000, "sessionId": "86dd8333-95ed-4ed4-89d8-87eb03dfb07f", "name": "mobile-app", "status": "idle"},
+ {"pid": 104, "id": "9de56eac", "cwd": "/work/infra", "kind": "background", "startedAt": 1796050000000, "sessionId": "9de56eac-0000-0000-0000-000000000000", "name": "infra", "status": "busy"}
+]

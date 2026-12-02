@@ -1,0 +1,99 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from claude_dispatcher import sessions, tickets, warp
+from claude_dispatcher.cli import main
+
+FIX = (Path(__file__).parent / "fixtures" / "agents.json").read_text()
+
+
+class R:
+    def __init__(self, stdout="", returncode=0):
+        self.stdout, self.returncode, self.stderr = stdout, returncode, ""
+
+
+@pytest.fixture
+def fake(tmp_env, monkeypatch):
+    calls = []
+
+    def run(argv, *a, **kw):
+        calls.append(argv)
+        if argv[:3] == ["claude", "agents", "--json"]:
+            return R(FIX)
+        if argv[0] == "ps":
+            return R("  101 512000\n  102 400000\n  103 100\n")
+        if argv[:2] == ["claude", "stop"]:
+            return R("stopped")
+        raise AssertionError(argv)
+
+    monkeypatch.setattr(sessions.subprocess, "run", run)
+    return calls
+
+
+def test_parses_agents_fixture(fake):
+    ss = sessions.list_live()
+    assert {s.name for s in ss} == {"blog", "shop-api", "mobile-app", "infra"}
+    shop = next(s for s in ss if s.name == "shop-api")
+    assert shop.kind == "background" and shop.short_id == "378e5faa" and shop.cwd == Path("/work/shop-api")
+
+
+def test_background_first_then_newest(fake):
+    assert [s.name for s in sessions.list_live()] == ["shop-api", "infra", "mobile-app", "blog"]
+
+
+def test_rss_attached_from_ps(fake):
+    by = {s.name: s for s in sessions.list_live()}
+    assert by["blog"].rss_mb == 500.0 and by["infra"].rss_mb is None
+
+
+def test_from_phone_via_ticket(fake):
+    t = tickets.create(project="/work/shop-api", name="shop-api", session="new", remote_control=True,
+                       where="tab", permission_mode=None, origin="dispatcher")
+    tickets.update(t.id, status="in-background", bg_session_id="378e5faa")
+    by = {s.name: s for s in sessions.list_live()}
+    assert by["shop-api"].from_phone is True and by["infra"].from_phone is False
+
+
+def test_claude_missing_raises_unavailable(tmp_env, monkeypatch):
+    def run(*a, **kw):
+        raise FileNotFoundError("claude")
+    monkeypatch.setattr(sessions.subprocess, "run", run)
+    with pytest.raises(sessions.SessionsUnavailable) as e:
+        sessions.list_live()
+    assert "claude" in str(e.value)
+
+
+def test_bad_json_raises_unavailable(tmp_env, monkeypatch):
+    monkeypatch.setattr(sessions.subprocess, "run", lambda *a, **kw: R("not json"))
+    with pytest.raises(sessions.SessionsUnavailable):
+        sessions.list_live()
+
+
+def test_open_interactive_rejected(fake):
+    s = next(s for s in sessions.list_live() if s.kind == "interactive")
+    with pytest.raises(ValueError):
+        sessions.open_in_tab(s)
+
+
+def test_open_background_attaches_in_tab(fake, monkeypatch):
+    opened = []
+    monkeypatch.setattr(warp, "open_tab", lambda cwd, argv, title: opened.append((cwd, argv, title)))
+    s = next(s for s in sessions.list_live() if s.name == "shop-api")
+    sessions.open_in_tab(s)
+    assert opened == [(Path("/work/shop-api"), ["claude", "attach", "378e5faa"], "shop-api")]
+
+
+def test_stop_background(fake):
+    s = next(s for s in sessions.list_live() if s.name == "infra")
+    sessions.stop(s)
+    assert ["claude", "stop", "9de56eac"] in fake
+
+
+def test_cli_sessions_json_shape(fake, capsys):
+    assert main(["sessions", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data[0] == {"id": "378e5faa", "name": "shop-api", "path": "/work/shop-api", "kind": "background",
+                       "status": "idle", "started_at": data[0]["started_at"], "rss_mb": 390.6, "project": None,
+                       "from_phone": False}

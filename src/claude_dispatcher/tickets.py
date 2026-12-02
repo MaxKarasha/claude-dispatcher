@@ -35,6 +35,7 @@ class Ticket:
     created_at: str
     updated_at: str
     error: str | None
+    origin: str = "cdp"
 
 
 def _dir() -> Path:
@@ -57,12 +58,13 @@ def _write(t: Ticket) -> Ticket:
 
 
 def create(*, project: str, name: str, session: str, remote_control: bool, where: str,
-           permission_mode: str | None) -> Ticket:
+           permission_mode: str | None, origin: str | None = None) -> Ticket:
+    """origin: звідки запуск — `dispatcher` (змінна CDP_ORIGIN у теці-хабі) або `cdp`."""
     now = datetime.now()
     tid = f"t-{now:%Y%m%d-%H%M}-{secrets.token_hex(2)}"
     ts = _now()
     return _write(Ticket(tid, str(project), name, session, remote_control, where, permission_mode,
-                         "created", None, ts, ts, None))
+                         "created", None, ts, ts, None, origin or os.environ.get("CDP_ORIGIN") or "cdp"))
 
 
 def get(tid: str) -> Ticket:

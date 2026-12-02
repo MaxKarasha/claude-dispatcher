@@ -77,6 +77,40 @@ def cmd_status(a) -> int:
     return 0
 
 
+def cmd_sessions(a) -> int:
+    from . import sessions
+
+    try:
+        ss = sessions.list_live()
+    except sessions.SessionsUnavailable as e:
+        _emit({"status": "unavailable", "error": str(e)}, a.json, str(e))
+        return 1
+    if a.json:
+        print(json.dumps([sessions.to_json(s) for s in ss], ensure_ascii=False))
+        return 0
+    if not ss:
+        print("Живих сесій Claude немає.")
+    for s in ss:
+        where = "● фон" if s.kind == "background" else "▣ вкладка"
+        mem = f"{s.rss_mb:.0f} МБ" if s.rss_mb else "—"
+        print(f"{s.short_id}  {(s.project or s.name)[:24]:<24} {where:<10} {s.status:<7} {s.started_at:%d.%m %H:%M}  {mem:>7}"
+              + ("  з телефона" if s.from_phone else ""))
+    return 0
+
+
+def cmd_open(a) -> int:
+    from . import sessions
+
+    try:
+        s = sessions.find(a.session)
+        sessions.open_in_tab(s)
+    except (LookupError, ValueError, sessions.SessionsUnavailable) as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    print(f"✔ {s.project or s.name}: відкрито у вкладці Warp")
+    return 0
+
+
 def _todo(a) -> int:
     print(f"{a.command}: ще не реалізовано", file=sys.stderr)
     return 2
@@ -109,9 +143,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_status)
 
-    for name, help_ in (("sessions", "живі сесії Claude"), ("open", "відкрити фонову сесію у вкладці Warp"),
-                        ("dispatcher", "запустити диспетчер (сервер Remote Control)")):
-        sub.add_parser(name, help=help_).set_defaults(func=_todo)
+    s = sub.add_parser("sessions", help="живі сесії Claude")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_sessions)
+
+    s = sub.add_parser("open", help="відкрити фонову сесію у вкладці Warp")
+    s.add_argument("session", help="id або назва сесії")
+    s.set_defaults(func=cmd_open)
+
+    sub.add_parser("dispatcher", help="запустити диспетчер (сервер Remote Control)").set_defaults(func=_todo)
     return p
 
 
