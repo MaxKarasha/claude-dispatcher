@@ -18,3 +18,8 @@ def state_dir() -> Path:
 
 def claude_dir() -> Path:
     return _dir("CDP_CLAUDE_DIR", "~/.claude")
+
+
+def claude_json() -> Path:
+    """Конфіг Claude Code з переліком тек, де його запускали (ключ projects)."""
+    return _dir("CDP_CLAUDE_JSON", "~/.claude.json")
