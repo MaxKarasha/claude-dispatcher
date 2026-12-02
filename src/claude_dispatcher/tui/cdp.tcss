@@ -1,0 +1,58 @@
+Screen {
+    background: #16181d;
+}
+#header {
+    height: 1;
+    margin: 0 1 1 1;
+}
+#search {
+    display: none;
+    margin: 0 1;
+}
+#search.visible {
+    display: block;
+}
+#cards {
+    height: 1fr;
+    padding: 0 1;
+}
+#grid {
+    grid-size: 3;
+    grid-gutter: 0 1;
+    height: auto;
+}
+Card {
+    height: 6;
+    border: round #4a4f5a;
+    padding: 0 1;
+}
+Card.selected {
+    border: round #d97757;
+}
+#empty {
+    display: none;
+    margin: 1 2;
+    color: #9aa0ad;
+}
+#empty.visible {
+    display: block;
+}
+#footer {
+    dock: bottom;
+    height: 1;
+    padding: 0 1;
+}
+SurveyScreen, PromptScreen, ConfirmScreen {
+    align: center middle;
+    background: #16181d 70%;
+}
+#survey, #prompt, #confirm {
+    width: 80;
+    height: auto;
+    border: round #d97757;
+    padding: 1 2;
+    background: #1c1f26;
+}
+#prompt Input {
+    margin-top: 1;
+}

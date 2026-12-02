@@ -65,3 +65,13 @@ def test_rename_ambiguous_exit_3(tmp_env, tmp_path):
     catalog.add(make_dir(tmp_path, "work", "docs"))
     catalog.add(make_dir(tmp_path, "home", "docs"))
     assert main(["rename", "docs", "x"]) == 3
+
+
+def test_bare_cdp_and_query_open_tui(tmp_env, monkeypatch):
+    import claude_dispatcher.tui.app as tui_app
+
+    calls = []
+    monkeypatch.setattr(tui_app, "run", lambda initial_query=None, start_screen="projects": calls.append(initial_query) or 0)
+    assert main([]) == 0
+    assert main(["acme", "api"]) == 0
+    assert calls == [None, "acme api"]

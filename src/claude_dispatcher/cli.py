@@ -254,8 +254,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    if args.command is None:
-        print("ще не реалізовано", file=sys.stderr)
-        return 2
+    argv = sys.argv[1:] if argv is None else argv
+    parser = build_parser()
+    commands = set(parser._subparsers._group_actions[0].choices)  # noqa: SLF001
+    if not argv or (argv[0] not in commands and not argv[0].startswith("-")):
+        from .tui.app import run
+
+        return run(initial_query=" ".join(argv) or None)
+    args = parser.parse_args(argv)
     return args.func(args)
