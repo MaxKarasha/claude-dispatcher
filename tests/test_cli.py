@@ -71,7 +71,20 @@ def test_bare_cdp_and_query_open_tui(tmp_env, monkeypatch):
     import claude_dispatcher.tui.app as tui_app
 
     calls = []
-    monkeypatch.setattr(tui_app, "run", lambda initial_query=None, start_screen="projects": calls.append(initial_query) or 0)
+    monkeypatch.setattr(tui_app, "run", lambda initial_query=None, start_screen="projects": calls.append((initial_query, start_screen)) or 0)
     assert main([]) == 0
     assert main(["acme", "api"]) == 0
-    assert calls == [None, "acme api"]
+    assert main(["p"]) == 0
+    assert calls == [(None, "home"), ("acme api", "projects"), (None, "projects")]
+
+
+def test_summary_json_shape(tmp_env, tmp_path, monkeypatch, capsys):
+    from claude_dispatcher import sessions
+    a = make_dir(tmp_path, "a")
+    add_history(tmp_env["claude"], a)
+    monkeypatch.setattr(sessions, "list_live", lambda: [])
+    monkeypatch.setattr(sessions, "dispatcher_running", lambda: True)
+    assert main(["summary", "--json"]) == 0
+    d = _json.loads(capsys.readouterr().out)
+    assert d["projects"] == 1 and d["sessions"] == 0 and d["background"] == 0
+    assert d["dispatcher"] is True and d["recent"][0]["name"] == "a"

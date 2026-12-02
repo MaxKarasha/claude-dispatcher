@@ -110,6 +110,28 @@ def cmd_edit(a) -> int:
     return subprocess.call(argv + [str(catalog.catalog_path())])
 
 
+def cmd_summary(a) -> int:
+    from . import sessions
+
+    ps = registry.load()
+    names = registry.display_names(ps)
+    try:
+        ss = sessions.list_live()
+        n_s, n_bg = len(ss), sum(s.kind == "background" for s in ss)
+    except sessions.SessionsUnavailable:
+        n_s = n_bg = None
+    data = {"projects": len(ps), "sessions": n_s, "background": n_bg, "dispatcher": sessions.dispatcher_running(),
+            "recent": [{"name": names[p.path], "path": str(p.path), "branch": p.branch} for p in ps[:9]]}
+    if a.json:
+        print(json.dumps(data, ensure_ascii=False))
+        return 0
+    print(f"Проєктів: {data['projects']} · сесій: {n_s if n_s is not None else '—'} (у фоні {n_bg or 0}) · "
+          f"диспетчер: {'працює' if data['dispatcher'] else 'не запущено'}")
+    for i, r in enumerate(data["recent"], 1):
+        print(f"{i}  {r['name']}" + (f"  ⎇ {r['branch']}" if r["branch"] else ""))
+    return 0
+
+
 def cmd_start(a) -> int:
     from . import launch
 
@@ -236,6 +258,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("edit", help="відкрити projects.toml у редакторі").set_defaults(func=cmd_edit)
 
+    sub.add_parser("p", help="картки проєктів (те саме, що екран «Проєкти»)").set_defaults(func=None)
+    sub.add_parser("projects", help=argparse.SUPPRESS).set_defaults(func=None)
+
+    s = sub.add_parser("summary", help="коротко: скільки проєктів і сесій, останні проєкти")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_summary)
+
     s = sub.add_parser("start", help="запустити проєкт без опитувальника")
     s.add_argument("project", help="назва, частина назви або шлях")
     w = s.add_mutually_exclusive_group()
@@ -275,10 +304,13 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     parser = build_parser()
     commands = set(parser._subparsers._group_actions[0].choices)  # noqa: SLF001
-    if not argv or (argv[0] not in commands and not argv[0].startswith("-")):
+    if not argv or argv[0] in ("p", "projects") or (argv[0] not in commands and not argv[0].startswith("-")):
         from .tui.app import run
 
-        return run(initial_query=" ".join(argv) or None)
+        if not argv:
+            return run(initial_query=None, start_screen="home")
+        query = None if argv[0] in ("p", "projects") else " ".join(argv)
+        return run(initial_query=query, start_screen="projects")
     args = parser.parse_args(argv)
     from .catalog import CatalogError
     from .config import ConfigError

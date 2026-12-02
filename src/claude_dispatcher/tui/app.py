@@ -17,6 +17,13 @@ class LaunchRequest:
     answers: Answers
 
 
+@dataclass(frozen=True)
+class ActionRequest:
+    """Дія, яку треба виконати вже після виходу з TUI (диспетчер, редактор)."""
+
+    kind: str
+
+
 class CdpApp(App[LaunchRequest | None]):
     CSS_PATH = "cdp.tcss"
     TITLE = "cdp"
@@ -28,9 +35,29 @@ class CdpApp(App[LaunchRequest | None]):
         self.start_screen = start_screen
 
     def on_mount(self) -> None:
+        if self.start_screen == "home":
+            from .home import HomeScreen
+
+            self.push_screen(HomeScreen())
+            return
         self.push_screen(ProjectsScreen(self.initial_query))
         if self.start_screen == "sessions":
             self.action_show_sessions()
+
+    def action_open_projects(self) -> None:
+        self.push_screen(ProjectsScreen())
+
+    def action_go_home(self) -> None:
+        from .home import HomeScreen
+
+        if any(isinstance(s, HomeScreen) for s in self.screen_stack):
+            while not isinstance(self.screen, HomeScreen):
+                self.pop_screen()
+        else:
+            self.switch_screen(HomeScreen())
+
+    def request_action(self, kind: str) -> None:
+        self.exit(ActionRequest(kind))
 
     def action_show_sessions(self) -> None:
         from .sessions import SessionsScreen
@@ -38,7 +65,7 @@ class CdpApp(App[LaunchRequest | None]):
         self.push_screen(SessionsScreen())
 
     def action_show_projects(self) -> None:
-        if len(self.screen_stack) > 2:
+        if len(self.screen_stack) >= 2 and isinstance(self.screen_stack[-2], ProjectsScreen):
             self.pop_screen()
         else:
             self.switch_screen(ProjectsScreen())
@@ -58,6 +85,19 @@ def run(initial_query: str | None = None, start_screen: str = "projects") -> int
         return 2
     req = CdpApp(initial_query, start_screen).run()
     if req is None:
+        return 0
+    if isinstance(req, ActionRequest):
+        if req.kind == "dispatcher":
+            from .. import dispatcher
+
+            dispatcher.run()
+        if req.kind == "edit":
+            import os
+            import shlex
+            import subprocess
+
+            editor = os.environ.get("EDITOR")
+            return subprocess.call((shlex.split(editor) if editor else ["open", "-t"]) + [str(catalog.catalog_path())])
         return 0
     project = next((p for p in registry.load(use_cache=False) if p.path == req.project_path), None)
     if project is None:

@@ -251,3 +251,93 @@ async def test_survey_fits_narrow_terminal(five):
         await pilot.pause()
         box = app.screen.query_one("#survey")
         assert box.region.right <= 50
+
+
+# ---- головне меню ----
+
+from claude_dispatcher.tui.app import ActionRequest
+
+
+@pytest.fixture
+def home_env(five, monkeypatch):
+    monkeypatch.setattr(sess_mod, "list_live", lambda: [_live("shop-api", "background", "378e5faa")])
+    monkeypatch.setattr(sess_mod, "dispatcher_running", lambda: False)
+    return five
+
+
+def home_text(app):
+    return " ".join(w.render().plain if hasattr(w.render(), "plain") else str(w.render())
+                    for w in app.screen.query("Static"))
+
+
+async def test_home_lists_all_commands_with_hints(home_env):
+    app = CdpApp(start_screen="home")
+    async with app.run_test(size=(110, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        text = home_text(app)
+        for cmd in ("cdp p", "cdp sessions", "cdp dispatcher", "cdp add", "cdp list --archived", "cdp edit", "cdp status"):
+            assert cmd in text, cmd
+        assert "5 проєктів" in text and "1 жива сесія" in text and "диспетчер не запущено" in text
+
+
+async def test_home_number_keys_open_screens(home_env):
+    app = CdpApp(start_screen="home")
+    async with app.run_test(size=(110, 40)) as pilot:
+        await pilot.press("2")
+        assert app.screen.__class__.__name__ == "SessionsScreen"
+        await pilot.press("escape")
+        assert app.screen.__class__.__name__ == "HomeScreen"
+        await pilot.press("1")
+        assert app.screen.__class__.__name__ == "ProjectsScreen"
+        await pilot.press("escape")
+        assert app.screen.__class__.__name__ == "HomeScreen"
+
+
+async def test_home_arrows_and_enter(home_env):
+    app = CdpApp(start_screen="home")
+    async with app.run_test(size=(110, 40)) as pilot:
+        await pilot.press("down", "enter")
+        assert app.screen.__class__.__name__ == "SessionsScreen"
+
+
+async def test_home_dispatcher_and_edit_exit_with_action(home_env):
+    app = CdpApp(start_screen="home")
+    async with app.run_test(size=(110, 40)) as pilot:
+        await pilot.press("3")
+    assert app.return_value == ActionRequest("dispatcher")
+    app = CdpApp(start_screen="home")
+    async with app.run_test(size=(110, 40)) as pilot:
+        await pilot.press("6")
+    assert app.return_value == ActionRequest("edit")
+
+
+async def test_home_archive_screen_unarchives(home_env):
+    catalog.update(home_env[2], archived=True)
+    app = CdpApp(start_screen="home")
+    async with app.run_test(size=(110, 40)) as pilot:
+        await pilot.press("5")
+        assert app.screen.__class__.__name__ == "ArchiveScreen"
+        await pilot.press("enter")
+        await pilot.pause()
+    assert not next(e for e in catalog.load() if e.name == "blog").archived
+
+
+async def test_home_status_screen_lists_tickets(home_env):
+    from claude_dispatcher import tickets
+    tickets.create(project=str(home_env[0]), name="shop-api", session="new", remote_control=True, where="tab",
+                   permission_mode=None)
+    app = CdpApp(start_screen="home")
+    async with app.run_test(size=(110, 40)) as pilot:
+        await pilot.press("7")
+        await pilot.pause()
+        from textual.widgets import DataTable
+        row = app.screen.query_one(DataTable).get_row_at(0)
+        assert "shop-api" in " ".join(str(c) for c in row)
+
+
+async def test_home_ukrainian_layout_quit(home_env):
+    app = CdpApp(start_screen="home")
+    async with app.run_test(size=(110, 40)) as pilot:
+        await pilot.press("й")
+    assert app.return_value is None

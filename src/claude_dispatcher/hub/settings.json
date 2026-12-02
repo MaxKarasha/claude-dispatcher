@@ -1,9 +1,11 @@
 {
   "permissions": {
     "allow": [
+      "Bash(./cdp summary*)",
       "Bash(./cdp list*)",
       "Bash(./cdp sessions*)",
       "Bash(./cdp start*)",
+      "Bash(./cdp open*)",
       "Bash(./cdp status*)"
     ]
   },

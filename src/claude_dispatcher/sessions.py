@@ -132,3 +132,15 @@ def to_json(s: LiveSession) -> dict:
     return {"id": s.short_id, "name": s.name, "path": str(s.cwd), "kind": s.kind, "status": s.status,
             "started_at": s.started_at.isoformat(timespec="seconds"), "rss_mb": s.rss_mb,
             "project": s.project, "from_phone": s.from_phone}
+
+
+DISPATCHER_NAME = "Диспетчер"
+
+
+def dispatcher_running() -> bool:
+    """Чи працює сервер `claude remote-control --name Диспетчер` (тобто `cdp dispatcher`)."""
+    try:
+        r = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return any("remote-control" in line and f"--name {DISPATCHER_NAME}" in line for line in (r.stdout or "").splitlines())

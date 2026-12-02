@@ -97,3 +97,11 @@ def test_cli_sessions_json_shape(fake, capsys):
     assert data[0] == {"id": "378e5faa", "name": "shop-api", "path": "/work/shop-api", "kind": "background",
                        "status": "idle", "started_at": data[0]["started_at"], "rss_mb": 390.6, "project": None,
                        "from_phone": False}
+
+
+def test_dispatcher_running_detects_server(tmp_env, monkeypatch):
+    out = "  1 /bin/zsh\n  2 claude remote-control --name Диспетчер --no-create-session-in-dir\n"
+    monkeypatch.setattr(sessions.subprocess, "run", lambda *a, **k: R(out))
+    assert sessions.dispatcher_running() is True
+    monkeypatch.setattr(sessions.subprocess, "run", lambda *a, **k: R("  1 /bin/zsh\n"))
+    assert sessions.dispatcher_running() is False

@@ -72,6 +72,13 @@ async def shoot() -> None:
         live("code/blog", "interactive", "8e04c1ce", "idle", (9, 30), 602, False),
     ]
 
+    sessions.dispatcher_running = lambda: True
+    home = CdpApp(start_screen="home")
+    async with home.run_test(size=(112, 26)) as pilot:
+        await home.workers.wait_for_complete()
+        await pilot.pause()
+        home.save_screenshot(filename="screen-home.svg", path=str(OUT))
+
     app = CdpApp()
     async with app.run_test(size=(104, 30)) as pilot:
         await pilot.pause()

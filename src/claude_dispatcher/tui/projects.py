@@ -233,6 +233,9 @@ class ProjectsScreen(Screen):
 
     def action_clear_search(self) -> None:
         s = self.query_one("#search", Input)
+        if not s.has_class("visible") and not self.query_text:
+            self.app.action_go_home()
+            return
         s.value = ""
         s.remove_class("visible")
         s.can_focus = False

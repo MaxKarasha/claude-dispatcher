@@ -19,6 +19,7 @@ class SessionsScreen(Screen):
         Binding("r", "refresh", show=False),
         Binding("tab", "projects", show=False, priority=True),
         Binding("q", "quit", show=False),
+        Binding("escape", "home", show=False),
         Binding("ч", "stop", show=False),
         Binding("к", "refresh", show=False),
         Binding("й", "quit", show=False),
@@ -137,3 +138,6 @@ class SessionsScreen(Screen):
 
     def action_quit(self) -> None:
         self.app.exit(None)
+
+    def action_home(self) -> None:
+        self.app.action_go_home()
