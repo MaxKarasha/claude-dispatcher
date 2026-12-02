@@ -227,8 +227,7 @@ def cmd_dispatcher(a) -> int:
 
     if a.reset_hub:
         dispatcher.ensure_hub(force=True)
-    dispatcher.run(light=a.light)
-    return 0
+    return dispatcher.run(light=a.light, menu=not a.no_menu) or 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -277,6 +276,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_start, where=None, rc=None)
 
+    s = sub.add_parser("_menu", help=argparse.SUPPRESS)
+    s.set_defaults(func=lambda a: __import__("claude_dispatcher.tui.app", fromlist=["x"]).run_dispatcher_menu())
+
     s = sub.add_parser("_run", help=argparse.SUPPRESS)
     s.add_argument("ticket")
     s.set_defaults(func=cmd_run)
@@ -297,6 +299,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("dispatcher", help="запустити диспетчер (сервер Remote Control)")
     s.add_argument("--reset-hub", action="store_true", help="перезаписати CLAUDE.md і settings.json хабу шаблонами")
     s.add_argument("--light", action="store_true", help="без постійної сесії: ≈150 МБ, сесію відкриваєш сам")
+    s.add_argument("--no-menu", action="store_true", help="без меню: вкладка повністю віддається серверу")
     s.set_defaults(func=cmd_dispatcher)
     return p
 

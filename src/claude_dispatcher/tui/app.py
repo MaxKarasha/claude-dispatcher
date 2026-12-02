@@ -29,12 +29,17 @@ class CdpApp(App[LaunchRequest | None]):
     TITLE = "cdp"
     ENABLE_COMMAND_PALETTE = False
 
-    def __init__(self, initial_query: str | None = None, start_screen: str = "projects"):
+    def __init__(self, initial_query: str | None = None, start_screen: str = "projects",
+                 dispatcher_mode: bool = False, notice: str | None = None):
         super().__init__()
         self.initial_query = initial_query
         self.start_screen = start_screen
+        self.dispatcher_mode = dispatcher_mode  # у вкладці працює диспетчер: «тут» заборонено, вихід зупиняє сервер
+        self.notice = notice
 
     def on_mount(self) -> None:
+        if self.notice:
+            self.notify(self.notice, timeout=8)
         if self.start_screen == "home":
             from .home import HomeScreen
 
@@ -71,7 +76,14 @@ class CdpApp(App[LaunchRequest | None]):
             self.switch_screen(ProjectsScreen())
 
     def finish(self, path: Path, answers: Answers) -> None:
+        if self.dispatcher_mode:
+            from dataclasses import replace
+
+            answers = replace(answers, where="tab")
         self.exit(LaunchRequest(project_path=path, answers=answers))
+
+    def action_quit_app(self) -> None:
+        self.exit(None)  # у вкладці диспетчера це просто закриває меню — диспетчер працює далі
 
 
 def run(initial_query: str | None = None, start_screen: str = "projects") -> int:
@@ -116,3 +128,34 @@ def run(initial_query: str | None = None, start_screen: str = "projects") -> int
         return 0
     print(f"✖ {project.name}: не вдалося — {t.error}")
     return 1
+
+
+def run_dispatcher_menu() -> int:
+    """Меню, відкрите клавішею m у вкладці диспетчера (окремий процес). 0 — закрити меню, 3 — зупинити диспетчер."""
+    from .. import catalog, config
+    from ..dispatcher import _launch_from_menu
+
+    try:
+        catalog.load()
+        config.load()
+    except (catalog.CatalogError, config.ConfigError) as e:
+        print(f"cdp: {e}\nНатисни Enter…")
+        input()
+        return 0
+    notice = None
+    while True:
+        req = CdpApp(start_screen="home", dispatcher_mode=True, notice=notice).run()
+        notice = None
+        if req is None:
+            return 0
+        if isinstance(req, ActionRequest) and req.kind == "dispatcher":
+            return 3
+        if isinstance(req, LaunchRequest):
+            notice = _launch_from_menu(req)
+        elif isinstance(req, ActionRequest) and req.kind == "edit":
+            import os
+            import shlex
+            import subprocess
+
+            editor = os.environ.get("EDITOR")
+            subprocess.call((shlex.split(editor) if editor else ["open", "-t"]) + [str(catalog.catalog_path())])

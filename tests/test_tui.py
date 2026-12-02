@@ -341,3 +341,27 @@ async def test_home_ukrainian_layout_quit(home_env):
     async with app.run_test(size=(110, 40)) as pilot:
         await pilot.press("й")
     assert app.return_value is None
+
+
+async def test_dispatcher_mode_home_and_survey(home_env):
+    app = CdpApp(start_screen="home", dispatcher_mode=True)
+    async with app.run_test(size=(110, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        text = home_text(app)
+        assert "Зупинити диспетчер" in text and "у цій вкладці" in text
+        await pilot.press("1", "enter")
+        assert "where" not in app.screen.questions
+        await pilot.press("enter")
+    assert app.return_value.answers.where == "tab"
+
+
+async def test_dispatcher_mode_q_just_closes_menu_and_item_3_stops(home_env):
+    app = CdpApp(start_screen="home", dispatcher_mode=True)
+    async with app.run_test(size=(110, 40)) as pilot:
+        await pilot.press("q")
+    assert app.return_value is None
+    app = CdpApp(start_screen="home", dispatcher_mode=True)
+    async with app.run_test(size=(110, 40)) as pilot:
+        await pilot.press("3")
+    assert app.return_value == ActionRequest("dispatcher")

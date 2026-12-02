@@ -137,7 +137,7 @@ class SessionsScreen(Screen):
         self.app.action_show_projects()
 
     def action_quit(self) -> None:
-        self.app.exit(None)
+        self.app.action_quit_app()
 
     def action_home(self) -> None:
         self.app.action_go_home()

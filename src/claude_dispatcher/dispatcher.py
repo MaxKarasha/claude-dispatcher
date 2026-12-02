@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import shlex
+import subprocess
 import sys
 from importlib import resources
 from pathlib import Path
@@ -89,15 +90,191 @@ PHONE_CHEATSHEET = """
 """
 
 
-def run(light: bool = False) -> NoReturn:
-    """light=False — одна постійна сесія-диспетчер (≈450 МБ разом із сервером);
-    light=True — лише сервер без сесії в простої (≈150 МБ), сесію відкриваєш сам: Devices → New session."""
+def _server_argv(light: bool) -> list[str]:
+    argv = ["claude", "remote-control", "--name", SERVER_NAME]
+    argv += ["--no-create-session-in-dir"] if light else ["--remote-control-session-name-prefix", SERVER_NAME]
+    return argv
+
+
+class Server:
+    """Сервер Remote Control у фоні цієї вкладки: власний псевдотермінал (без TTY він завершується)."""
+
+    def __init__(self, hub: Path, light: bool):
+        import pty
+        import threading
+        from collections import deque
+
+        master, slave = pty.openpty()
+        self.proc = subprocess.Popen(_server_argv(light), cwd=hub, stdin=slave, stdout=slave, stderr=slave,
+                                     start_new_session=True, close_fds=True)
+        os.close(slave)
+        self.master = master
+        self.tail: deque[str] = deque(maxlen=200)
+        self.env_url: str | None = None
+        threading.Thread(target=self._drain, daemon=True).start()
+
+    def _drain(self) -> None:
+        """Читає вивід сервера, щоб буфер псевдотермінала не заповнився; запамʼятовує посилання на середовище."""
+        import re
+
+        while True:
+            try:
+                chunk = os.read(self.master, 4096)
+            except OSError:
+                return
+            if not chunk:
+                return
+            text = chunk.decode("utf-8", "replace")
+            self.tail.append(text)
+            m = re.search(r"https://claude\.ai/code\?environment=[\w-]+", text)
+            if m:
+                self.env_url = m.group(0)
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def stop(self) -> None:
+        if self.alive():
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        try:
+            os.close(self.master)
+        except OSError:
+            pass
+
+
+def _launch_from_menu(req) -> str:
+    from dataclasses import replace
+
+    from . import config, launch, registry
+
+    project = next((p for p in registry.load(use_cache=False) if p.path == req.project_path), None)
+    if project is None:
+        return "✖ Проєкт зник із каталогу"
+    t = launch.start(project, replace(req.answers, where="tab"), permission_mode=config.load().permission_mode)
+    return {"started": f"✔ {project.name}: відкрито нову вкладку Warp",
+            "in-background": f"◐ {project.name}: вкладка не відкрилась, запущено у фоні ({t.bg_session_id})",
+            }.get(t.status, f"✖ {project.name}: {t.error}")
+
+
+def _check_claude() -> None:
     import shutil
 
     if shutil.which("claude") is None:
         print("cdp: команду claude не знайдено в PATH — встанови Claude Code або додай його в PATH.", file=sys.stderr)
         raise SystemExit(127)
+
+
+def run(light: bool = False, menu: bool = True):
+    """Диспетчер.
+
+    menu=True (за замовчуванням): сервер працює у фоні цієї вкладки, а на екрані — меню cdp;
+    запуск із меню — лише в нову вкладку. Вихід із меню зупиняє сервер.
+    menu=False: вкладка повністю віддається серверу (exec), як до версії 0.4.0.
+    light=True — без постійної сесії-диспетчера, лише сервер (≈150 МБ).
+    """
+    _check_claude()
     hub = ensure_hub()
+    if not menu:
+        _exec_server(hub, light)
+
+    import signal
+
+    server = Server(hub, light)
+
+    def _bye(signum, frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGHUP, _bye)
+    signal.signal(signal.SIGTERM, _bye)
+    try:
+        while True:
+            _draw_status(server, light)
+            key = _read_key(timeout=5)
+            if key is None:
+                continue
+            if key in MENU_KEYS:
+                old = signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C у меню не має зупиняти диспетчер
+                try:
+                    rc = subprocess.call([sys.executable, "-m", "claude_dispatcher", "_menu"])
+                finally:
+                    signal.signal(signal.SIGINT, old)
+                if rc == 3:
+                    break
+            elif key in QUIT_KEYS:
+                print("\nЗупинити диспетчер? Телефон більше не зможе запускати проєкти. [y/n] ", end="", flush=True)
+                if _read_key(timeout=None) in YES_KEYS:
+                    break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.stop()
+        print("\nДиспетчер зупинено.")
+    return 0
+
+
+MENU_KEYS = ("m", "M", "ь", "Ь", "\r", "\n")
+QUIT_KEYS = ("q", "Q", "й", "Й")
+YES_KEYS = ("y", "Y", "н", "Н")
+
+
+def _read_key(timeout: float | None) -> str | None:
+    """Одна клавіша без Enter; None, якщо за timeout нічого не натиснули."""
+    import select
+    import termios
+    import time
+    import tty
+
+    if not sys.stdin.isatty():
+        time.sleep(timeout or 1)
+        return None
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    try:
+        tty.setcbreak(fd)
+        r, _, _ = select.select([fd], [], [], timeout)
+        return os.read(fd, 4).decode("utf-8", "ignore")[:1] if r else None
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+
+def _tree_mb(pid: int) -> float:
+    out = subprocess.run(["ps", "-axo", "pid=,ppid=,rss="], capture_output=True, text=True).stdout
+    kids: dict[int, list[int]] = {}
+    rss: dict[int, int] = {}
+    for line in out.splitlines():
+        p, pp, r = (int(x) for x in line.split())
+        kids.setdefault(pp, []).append(p)
+        rss[p] = r
+    total, stack = 0, [pid]
+    while stack:
+        p = stack.pop()
+        total += rss.get(p, 0)
+        stack.extend(kids.get(p, []))
+    return total / 1024
+
+
+def _draw_status(server: "Server", light: bool) -> None:
+    alive = server.alive()
+    lines = ["\x1b[2J\x1b[H", "\x1b[1;30;48;2;217;119;87m cdp \x1b[0m  \x1b[1mДиспетчер\x1b[0m", ""]
+    if alive:
+        mode = "лише сервер (--light)" if light else "сервер + постійна сесія-диспетчер"
+        lines.append(f"\x1b[32m●\x1b[0m працює · {mode} · ≈{_tree_mb(server.proc.pid):.0f} МБ")
+    else:
+        lines.append("\x1b[31m✖ сервер зупинився\x1b[0m — натисни q і запусти cdp dispatcher знову")
+    if server.env_url:
+        lines.append(f"  посилання для телефона: {server.env_url}")
+    lines += [PHONE_CHEATSHEET.rstrip(), "",
+              "\x1b[1;30;47m m \x1b[0m меню cdp (відкривається й закривається, памʼять не тримає)    "
+              "\x1b[1;30;47m q \x1b[0m зупинити диспетчер"]
+    print("\n".join(lines), flush=True)
+
+
+def _exec_server(hub: Path, light: bool) -> NoReturn:
+    """Старий режим: вкладка повністю віддається серверу Remote Control."""
     print(f"✔ Тека диспетчера: {hub}")
     if light:
         print(f"✔ Remote Control: сервер «{SERVER_NAME}» без сесії в простої (≈150 МБ). На телефоні: Devices → New session")
@@ -107,6 +284,5 @@ def run(light: bool = False) -> NoReturn:
     print(PHONE_CHEATSHEET)
     print("── далі працює claude remote-control · Ctrl+C — зупинити ──", flush=True)
     os.chdir(hub)
-    argv = ["claude", "remote-control", "--name", SERVER_NAME]
-    argv += ["--no-create-session-in-dir"] if light else ["--remote-control-session-name-prefix", SERVER_NAME]
+    argv = _server_argv(light)
     os.execvp(argv[0], argv)

@@ -42,7 +42,7 @@ def test_run_execs_remote_control_in_hub(tmp_env, monkeypatch, capsys):
 
     monkeypatch.setattr(dispatcher.os, "execvp", fake_exec)
     with pytest.raises(SystemExit):
-        dispatcher.run()
+        dispatcher.run(menu=False)
     assert seen["cwd"] == config_dir() / "hub"
     assert seen["argv"] == ["claude", "remote-control", "--name", "Диспетчер",
                             "--remote-control-session-name-prefix", "Диспетчер"]
@@ -78,7 +78,7 @@ def test_run_prints_phone_cheatsheet(tmp_env, monkeypatch, capsys):
     monkeypatch.setattr(dispatcher.os, "chdir", lambda p: None)
     monkeypatch.setattr(dispatcher.os, "execvp", lambda p, a: (_ for _ in ()).throw(SystemExit(0)))
     with pytest.raises(SystemExit):
-        dispatcher.run()
+        dispatcher.run(menu=False)
     out = capsys.readouterr().out
     assert "Диспетчер" in out and "що працює" in out and "≈450 МБ" in out
 
@@ -111,7 +111,7 @@ def test_run_light_has_no_idle_session(tmp_env, monkeypatch):
     seen = {}
     monkeypatch.setattr(dispatcher.os, "execvp", lambda p, a: (seen.setdefault("argv", a), (_ for _ in ()).throw(SystemExit(0))))
     with pytest.raises(SystemExit):
-        dispatcher.run(light=True)
+        dispatcher.run(light=True, menu=False)
     assert "--no-create-session-in-dir" in seen["argv"]
 
 
@@ -123,7 +123,116 @@ def test_hub_menu_uses_buttons(tmp_env):
 def test_cli_dispatcher_light_flag(tmp_env, monkeypatch):
     from claude_dispatcher.cli import main
     calls = []
-    monkeypatch.setattr(dispatcher, "run", lambda light=False: calls.append(light) or (_ for _ in ()).throw(SystemExit(0)))
+    monkeypatch.setattr(dispatcher, "run", lambda light=False, menu=True: calls.append((light, menu)) or (_ for _ in ()).throw(SystemExit(0)))
     with pytest.raises(SystemExit):
         main(["dispatcher", "--light"])
-    assert calls == [True]
+    with pytest.raises(SystemExit):
+        main(["dispatcher", "--no-menu"])
+    assert calls == [(True, True), (False, False)]
+
+
+
+class FakeServer:
+    instances = []
+
+    def __init__(self, hub, light):
+        self.hub, self.light, self.stopped = hub, light, False
+        FakeServer.instances.append(self)
+
+    def alive(self):
+        return not self.stopped
+
+    def stop(self):
+        self.stopped = True
+
+
+def _keys(monkeypatch, *keys):
+    it = iter(keys)
+    monkeypatch.setattr(dispatcher, "_read_key", lambda timeout: next(it, "q"))
+    monkeypatch.setattr(dispatcher, "_draw_status", lambda server, light: None)
+
+
+def test_status_q_y_stops_server(tmp_env, monkeypatch):
+    FakeServer.instances.clear()
+    monkeypatch.setattr("shutil.which", lambda n: "/usr/local/bin/claude")
+    monkeypatch.setattr(dispatcher, "Server", FakeServer)
+    _keys(monkeypatch, None, "q", "y")
+    assert dispatcher.run() == 0
+    [srv] = FakeServer.instances
+    assert srv.hub == dispatcher.hub_dir() and srv.stopped
+
+
+def test_status_m_opens_menu_as_separate_process(tmp_env, monkeypatch):
+    FakeServer.instances.clear()
+    monkeypatch.setattr("shutil.which", lambda n: "/usr/local/bin/claude")
+    monkeypatch.setattr(dispatcher, "Server", FakeServer)
+    _keys(monkeypatch, "m", "ь", "q", "n", "q", "y")
+    calls = []
+    monkeypatch.setattr(dispatcher.subprocess, "call", lambda argv, **kw: calls.append(argv) or 0)
+    assert dispatcher.run() == 0
+    assert len(calls) == 2 and calls[0][-1] == "_menu"
+    assert FakeServer.instances[0].stopped
+
+
+def test_menu_exit_code_3_stops_dispatcher(tmp_env, monkeypatch):
+    FakeServer.instances.clear()
+    monkeypatch.setattr("shutil.which", lambda n: "/usr/local/bin/claude")
+    monkeypatch.setattr(dispatcher, "Server", FakeServer)
+    _keys(monkeypatch, "m")
+    monkeypatch.setattr(dispatcher.subprocess, "call", lambda argv, **kw: 3)
+    assert dispatcher.run() == 0
+    assert FakeServer.instances[0].stopped
+
+
+def test_menu_process_launches_in_tab_and_loops(tmp_env, tmp_path, monkeypatch):
+    from claude_dispatcher import catalog, launch, tickets
+    from claude_dispatcher.config import Answers
+    from claude_dispatcher.tui import app as tui_app
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    catalog.load()
+    catalog.add(proj)
+    results = iter([tui_app.LaunchRequest(proj, Answers(where="here")), None])
+    monkeypatch.setattr(tui_app.CdpApp, "run", lambda self: next(results))
+    started = []
+
+    def fake_start(p, ans, **kw):
+        started.append(ans.where)
+        t = tickets.create(project=str(p.path), name=p.name, session="new", remote_control=True, where="tab", permission_mode=None)
+        return tickets.update(t.id, status="started")
+
+    monkeypatch.setattr(launch, "start", fake_start)
+    assert tui_app.run_dispatcher_menu() == 0
+    assert started == ["tab"]
+
+
+def test_menu_process_stop_item_returns_3(tmp_env, monkeypatch):
+    from claude_dispatcher.tui import app as tui_app
+    monkeypatch.setattr(tui_app.CdpApp, "run", lambda self: tui_app.ActionRequest("dispatcher"))
+    assert tui_app.run_dispatcher_menu() == 3
+
+
+def test_server_spawns_with_pty_and_stops(tmp_path, monkeypatch):
+    import subprocess as sp
+    calls = {}
+
+    class P:
+        pid = 4242
+        def poll(self):
+            return None
+        def terminate(self):
+            calls["terminated"] = True
+        def wait(self, timeout=None):
+            return 0
+
+    def fake_popen(argv, **kw):
+        calls["argv"], calls["kw"] = argv, kw
+        return P()
+
+    monkeypatch.setattr(dispatcher.subprocess, "Popen", fake_popen)
+    srv = dispatcher.Server(tmp_path, light=False)
+    assert calls["argv"][:4] == ["claude", "remote-control", "--name", "Диспетчер"]
+    assert calls["kw"]["cwd"] == tmp_path and calls["kw"]["start_new_session"] is True
+    assert srv.alive()
+    srv.stop()
+    assert calls["terminated"]

@@ -290,7 +290,7 @@ class ProjectsScreen(Screen):
         self.app.action_show_sessions()
 
     def action_quit(self) -> None:
-        self.app.exit(None)
+        self.app.action_quit_app()
 
     def action_launch(self) -> None:
         p = self.current()
@@ -315,4 +315,5 @@ class ProjectsScreen(Screen):
 
             self.app.push_screen(ConfirmScreen(f"Теки ще немає:\n{short_path(p.path)}\nСтворити її?"), mk)
 
-        self.app.push_screen(SurveyScreen(self.names[p.path], subtitle, answers, cfg.ask), surveyed)
+        ask = [q for q in cfg.ask if not (q == "where" and getattr(self.app, "dispatcher_mode", False))]
+        self.app.push_screen(SurveyScreen(self.names[p.path], subtitle, answers, ask), surveyed)

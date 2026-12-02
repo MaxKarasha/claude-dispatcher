@@ -77,7 +77,9 @@ class HomeScreen(Screen):
         yield Static(head, id="header")
         yield Static(Text("рахую…", style="#8a8f98"), id="home-summary")
         with Vertical(id="menu"):
-            for k, title, hint, cmd, _ in ITEMS:
+            for k, title, hint, cmd, action in ITEMS:
+                if action == "dispatcher" and getattr(self.app, "dispatcher_mode", False):
+                    title, hint, cmd = "Зупинити диспетчер", "закрити меню й зупинити сервер у цій вкладці", ""
                 yield MenuItem(k, title, hint, cmd)
         yield Static(Text("Порада: `cdp <частина назви>` — одразу до проєкту, `cdp --help` — усі команди.",
                           style="italic #8a8f98"), id="home-tip")
@@ -104,7 +106,10 @@ class HomeScreen(Screen):
             parts.append(plural(len(ss), ("жива сесія", "живі сесії", "живих сесій")) + (f" ({bg} у фоні)" if bg else ""))
         except Exception:
             parts.append("сесії недоступні")
-        parts.append("диспетчер працює" if sessions.dispatcher_running() else "диспетчер не запущено")
+        if getattr(self.app, "dispatcher_mode", False):
+            parts.append("● диспетчер працює у цій вкладці")
+        else:
+            parts.append("диспетчер працює" if sessions.dispatcher_running() else "диспетчер не запущено")
         self.app.call_from_thread(self.query_one("#home-summary", Static).update, Text(" · ".join(parts), style="#8a8f98"))
 
     def _paint(self) -> None:
@@ -148,7 +153,7 @@ class HomeScreen(Screen):
                                          placeholder="~/code/new-idea"), done)
 
     def action_quit(self) -> None:
-        self.app.exit(None)
+        self.app.action_quit_app()
 
 
 class _TableScreen(Screen):
