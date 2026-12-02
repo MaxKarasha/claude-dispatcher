@@ -32,6 +32,84 @@ def _resolve(query: str, as_json: bool, archived: bool = False):
         return 4
 
 
+def _ago(dt) -> str:
+    if dt is None:
+        return "ще не запускався"
+    from datetime import datetime
+    sec = (datetime.now() - dt).total_seconds()
+    if sec < 3600:
+        return f"{max(1, int(sec // 60))} хв тому"
+    if sec < 86400:
+        return f"{int(sec // 3600)} год тому"
+    days = int(sec // 86400)
+    return "учора" if days == 1 else f"{days} дн. тому"
+
+
+def cmd_list(a) -> int:
+    ps = registry.load(archived=a.archived)
+    names = registry.display_names(ps)
+    if a.json:
+        print(json.dumps([{"name": names[p.path], "path": str(p.path), "repo": p.repo, "branch": p.branch,
+                           "last_used": p.last_used.isoformat(timespec="minutes") if p.last_used else None,
+                           "pinned": p.pinned, "exists": p.exists} for p in ps], ensure_ascii=False))
+        return 0
+    if not ps:
+        print("Архів порожній." if a.archived else "Проєктів немає. Запусти claude у потрібній теці або додай: cdp add <шлях>")
+    for i, p in enumerate(ps, 1):
+        star = "★ " if p.pinned else ""
+        branch = f"  ⎇ {p.branch}" if p.branch else ""
+        print(f"{i:>2}  {star}{names[p.path]}{branch}  · {_ago(p.last_used)}" + ("" if p.exists else "  (ще не створено)"))
+    return 0
+
+
+def cmd_add(a) -> int:
+    from . import catalog
+
+    try:
+        e = catalog.add(a.path, name=a.name)
+    except ValueError as err:
+        print(str(err), file=sys.stderr)
+        return 1
+    print(f"✔ Додано: {e.name}  {e.path}")
+    return 0
+
+
+def _edit_entry(a, in_archive: bool, **fields) -> int:
+    from . import catalog
+
+    p = _resolve(a.project, False, archived=in_archive)
+    if isinstance(p, int):
+        return p
+    e = catalog.update(p.path, **fields)
+    print(f"✔ {e.name}")
+    return 0
+
+
+def cmd_rename(a) -> int:
+    return _edit_entry(a, False, name=a.name)
+
+
+def cmd_archive(a) -> int:
+    return _edit_entry(a, False, archived=True)
+
+
+def cmd_unarchive(a) -> int:
+    return _edit_entry(a, True, archived=False)
+
+
+def cmd_edit(a) -> int:
+    import os
+    import shlex
+    import subprocess
+
+    from . import catalog
+
+    catalog.load()
+    editor = os.environ.get("EDITOR")
+    argv = shlex.split(editor) if editor else ["open", "-t"]
+    return subprocess.call(argv + [str(catalog.catalog_path())])
+
+
 def cmd_start(a) -> int:
     from . import launch
 
@@ -121,7 +199,27 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", metavar="команда")
 
     s = sub.add_parser("list", help="список проєктів")
-    s.set_defaults(func=_todo)
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--archived", action="store_true", help="лише архівні")
+    s.set_defaults(func=cmd_list)
+
+    s = sub.add_parser("add", help="додати проєкт у каталог (зокрема «на майбутнє»)")
+    s.add_argument("path")
+    s.add_argument("--name")
+    s.set_defaults(func=cmd_add)
+
+    s = sub.add_parser("rename", help="перейменувати проєкт")
+    s.add_argument("project")
+    s.add_argument("name")
+    s.set_defaults(func=cmd_rename)
+
+    for name, help_, fn in (("archive", "сховати проєкт в архів", cmd_archive),
+                            ("unarchive", "повернути проєкт з архіву", cmd_unarchive)):
+        s = sub.add_parser(name, help=help_)
+        s.add_argument("project")
+        s.set_defaults(func=fn)
+
+    sub.add_parser("edit", help="відкрити projects.toml у редакторі").set_defaults(func=cmd_edit)
 
     s = sub.add_parser("start", help="запустити проєкт без опитувальника")
     s.add_argument("project", help="назва, частина назви або шлях")

@@ -143,3 +143,11 @@ def resolve(query: str, archived: bool = False) -> Project:
     if not exact:
         raise ProjectNotFound(f"Проєкт «{query}» не знайдено")
     raise AmbiguousProject(query, exact)
+
+
+def display_names(projects: list[Project]) -> dict[Path, str]:
+    """Назви для показу; однакові назви розрізняються батьківською текою: «docs (work)»."""
+    counts: dict[str, int] = {}
+    for p in projects:
+        counts[p.name.lower()] = counts.get(p.name.lower(), 0) + 1
+    return {p.path: (f"{p.name} ({p.path.parent.name})" if counts[p.name.lower()] > 1 else p.name) for p in projects}
