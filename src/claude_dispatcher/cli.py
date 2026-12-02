@@ -227,7 +227,7 @@ def cmd_dispatcher(a) -> int:
 
     if a.reset_hub:
         dispatcher.ensure_hub(force=True)
-    dispatcher.run()
+    dispatcher.run(light=a.light)
     return 0
 
 
@@ -296,6 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("dispatcher", help="запустити диспетчер (сервер Remote Control)")
     s.add_argument("--reset-hub", action="store_true", help="перезаписати CLAUDE.md і settings.json хабу шаблонами")
+    s.add_argument("--light", action="store_true", help="без постійної сесії: ≈150 МБ, сесію відкриваєш сам")
     s.set_defaults(func=cmd_dispatcher)
     return p
 

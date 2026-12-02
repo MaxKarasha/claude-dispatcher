@@ -44,7 +44,8 @@ def test_run_execs_remote_control_in_hub(tmp_env, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         dispatcher.run()
     assert seen["cwd"] == config_dir() / "hub"
-    assert seen["argv"] == ["claude", "remote-control", "--name", "Диспетчер", "--no-create-session-in-dir"]
+    assert seen["argv"] == ["claude", "remote-control", "--name", "Диспетчер",
+                            "--remote-control-session-name-prefix", "Диспетчер"]
     assert "Диспетчер" in capsys.readouterr().out
 
 
@@ -79,7 +80,7 @@ def test_run_prints_phone_cheatsheet(tmp_env, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         dispatcher.run()
     out = capsys.readouterr().out
-    assert "меню" in out and "що працює" in out
+    assert "Диспетчер" in out and "що працює" in out and "≈450 МБ" in out
 
 
 def test_ensure_hub_upgrades_known_old_release_template(tmp_env):
@@ -91,7 +92,7 @@ def test_ensure_hub_upgrades_known_old_release_template(tmp_env):
         pytest.skip("немає тега v0.1.0")
     (hub / "CLAUDE.md").write_text(old)
     dispatcher.ensure_hub()
-    assert "Меню" in (hub / "CLAUDE.md").read_text()
+    assert "AskUserQuestion" in (hub / "CLAUDE.md").read_text()
 
 
 def test_hub_uses_fast_model_and_injects_summary_on_start(tmp_env):
@@ -101,4 +102,28 @@ def test_hub_uses_fast_model_and_injects_summary_on_start(tmp_env):
     cmd = s["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     assert "cdp" in cmd and "summary" in cmd
     text = (hub / "CLAUDE.md").read_text()
-    assert "першим повідомленням" in text
+    assert "першому повідомленні" in text
+
+
+def test_run_light_has_no_idle_session(tmp_env, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda n: "/usr/local/bin/claude")
+    monkeypatch.setattr(dispatcher.os, "chdir", lambda p: None)
+    seen = {}
+    monkeypatch.setattr(dispatcher.os, "execvp", lambda p, a: (seen.setdefault("argv", a), (_ for _ in ()).throw(SystemExit(0))))
+    with pytest.raises(SystemExit):
+        dispatcher.run(light=True)
+    assert "--no-create-session-in-dir" in seen["argv"]
+
+
+def test_hub_menu_uses_buttons(tmp_env):
+    text = (dispatcher.ensure_hub() / "CLAUDE.md").read_text()
+    assert "AskUserQuestion" in text and "Інше" in text
+
+
+def test_cli_dispatcher_light_flag(tmp_env, monkeypatch):
+    from claude_dispatcher.cli import main
+    calls = []
+    monkeypatch.setattr(dispatcher, "run", lambda light=False: calls.append(light) or (_ for _ in ()).throw(SystemExit(0)))
+    with pytest.raises(SystemExit):
+        main(["dispatcher", "--light"])
+    assert calls == [True]

@@ -83,17 +83,15 @@ def ensure_hub(force: bool = False) -> Path:
 
 
 PHONE_CHEATSHEET = """
-Що писати з телефона (застосунок Claude → «Код» → «Диспетчер» → нова сесія):
-  меню            — останні проєкти з номерами й усі можливості
-  3 / shop-api    — запустити нову сесію проєкту у вкладці Warp
-  3 продовж       — продовжити останню сесію
-  що працює       — живі сесії й памʼять
-  відкрий shop-api — фонову сесію перенести у вкладку
-  запуски         — що запускалось сьогодні
+З телефона: застосунок Claude → «Код» → сесія «Диспетчер…» (вона завжди в списку).
+  Напиши будь-що (або просто відкрий, якщо кнопки вже чекають) → тисни проєкт → «Нова» чи «Продовжити».
+  Можна й текстом: «shop-api», «3 продовж», «що працює», «відкрий shop-api», «запуски».
 """
 
 
-def run() -> NoReturn:
+def run(light: bool = False) -> NoReturn:
+    """light=False — одна постійна сесія-диспетчер (≈450 МБ разом із сервером);
+    light=True — лише сервер без сесії в простої (≈150 МБ), сесію відкриваєш сам: Devices → New session."""
     import shutil
 
     if shutil.which("claude") is None:
@@ -101,10 +99,14 @@ def run() -> NoReturn:
         raise SystemExit(127)
     hub = ensure_hub()
     print(f"✔ Тека диспетчера: {hub}")
-    print(f"✔ Remote Control: сервер «{SERVER_NAME}» — у простої без сесії Claude (≈150 МБ)")
+    if light:
+        print(f"✔ Remote Control: сервер «{SERVER_NAME}» без сесії в простої (≈150 МБ). На телефоні: Devices → New session")
+    else:
+        print(f"✔ Remote Control: сервер «{SERVER_NAME}» з однією постійною сесією-диспетчером (≈450 МБ)")
     print("ℹ Мак не має засинати, поки тебе немає. Кришка закрита = сон.")
     print(PHONE_CHEATSHEET)
     print("── далі працює claude remote-control · Ctrl+C — зупинити ──", flush=True)
     os.chdir(hub)
-    argv = ["claude", "remote-control", "--name", SERVER_NAME, "--no-create-session-in-dir"]
+    argv = ["claude", "remote-control", "--name", SERVER_NAME]
+    argv += ["--no-create-session-in-dir"] if light else ["--remote-control-session-name-prefix", SERVER_NAME]
     os.execvp(argv[0], argv)
