@@ -151,9 +151,10 @@ from claude_dispatcher import sessions as sess_mod
 from claude_dispatcher.sessions import LiveSession
 
 
-def _live(name, kind, short):
+def _live(name, kind, short, protected=None):
     return LiveSession(pid=1, short_id=short, session_id=short + "-x", name=name, cwd=Path(f"/w/{name}"), kind=kind,
-                       status="idle", started_at=datetime(2026, 12, 2, 8, 12), rss_mb=400.0, project=name, from_phone=kind == "background")
+                       status="idle", started_at=datetime(2026, 12, 2, 8, 12), rss_mb=400.0, project=name,
+                       from_phone=kind == "background", protected=protected)
 
 
 @pytest.fixture
@@ -365,3 +366,26 @@ async def test_dispatcher_mode_q_just_closes_menu_and_item_3_stops(home_env):
     async with app.run_test(size=(110, 40)) as pilot:
         await pilot.press("3")
     assert app.return_value == ActionRequest("dispatcher")
+
+
+async def test_x_closes_interactive_after_confirmation(fake_sessions):
+    app = CdpApp(start_screen="sessions")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("down", "x")
+        assert fake_sessions["stopped"] == []
+        await pilot.press("y")
+        await pilot.pause()
+        assert fake_sessions["stopped"] == ["8e04c1ce"]
+
+
+async def test_x_on_protected_session_only_explains(fake_sessions):
+    fake_sessions["list"].append(_live("hub", "interactive", "70c33efa", protected="це сесія-диспетчер"))
+    app = CdpApp(start_screen="sessions")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("down", "down", "x")
+        await pilot.pause()
+        assert app.screen.__class__.__name__ == "SessionsScreen"
+        assert fake_sessions["stopped"] == []
+        assert "диспетчер" in app.screen.hint

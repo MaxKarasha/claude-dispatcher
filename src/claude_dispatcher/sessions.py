@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import signal
 import subprocess
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -29,6 +32,7 @@ class LiveSession:
     rss_mb: float | None
     project: str | None
     from_phone: bool
+    protected: str | None = None  # чому цю сесію не можна закрити звідси (None — можна)
 
 
 def _agents() -> list[dict]:
@@ -69,8 +73,36 @@ def _project_names() -> dict[Path, str]:
         return {}
 
 
+def _ancestors() -> set[int]:
+    """PID поточного процесу і всіх його предків: сесію, з якої нас викликали, закривати не можна."""
+    me = os.getpid()
+    try:
+        r = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return {me}
+    parent = {}
+    for line in (r.stdout or "").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            parent[int(parts[0])] = int(parts[1])
+    out, pid = {me}, me
+    while pid in parent and parent[pid] not in out and parent[pid] > 0:
+        pid = parent[pid]
+        out.add(pid)
+    return out
+
+
+def _hub() -> Path | None:
+    try:
+        from .dispatcher import hub_dir
+        return norm(hub_dir())
+    except Exception:
+        return None
+
+
 def list_live() -> list[LiveSession]:
     raw = _agents()
+    hub, mine = _hub(), _ancestors()
     rss = _rss([d["pid"] for d in raw if isinstance(d.get("pid"), int)])
     names = _project_names()
     recent = tickets.list_recent(days=7)
@@ -98,6 +130,8 @@ def list_live() -> list[LiveSession]:
             rss_mb=rss.get(int(d.get("pid", 0))),
             project=names.get(cwd),
             from_phone=phone,
+            protected=("це сесія-диспетчер — її зупиняє `q` у вкладці диспетчера" if hub and cwd == hub
+                       else "це поточна сесія, з якої викликано cdp" if int(d.get("pid", 0)) in mine else None),
         ))
     return sorted(out, key=lambda s: (s.kind != "background", -s.started_at.timestamp()))
 
@@ -112,9 +146,42 @@ def open_in_tab(s: LiveSession) -> None:
 
 
 def stop(s: LiveSession) -> None:
-    if s.kind != "background":
-        raise ValueError("Зупинити можна лише фонову сесію.")
-    subprocess.run(["claude", "stop", s.short_id], capture_output=True, text=True, timeout=30)
+    """Закриває сесію; розмова зберігається. Фонову — `claude stop`, у вкладці — SIGTERM процесу claude."""
+    if s.protected:
+        raise ValueError(f"«{s.project or s.name}» не закриваю: {s.protected}.")
+    if s.kind == "background":
+        subprocess.run(["claude", "stop", s.short_id], capture_output=True, text=True, timeout=30)
+        return
+    # PID міг звільнитися й дістатися іншому процесу — перевіряємо, що це досі та сама сесія.
+    if not any(d.get("pid") == s.pid and str(d.get("sessionId", "")) == s.session_id for d in _agents()):
+        raise LookupError(f"«{s.project or s.name}» уже завершилась.")
+    _terminate(s.pid)
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _terminate(pid: int, grace: float = 5.0) -> None:
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    end = time.time() + grace
+    while time.time() < end:
+        if not _alive(pid):
+            return
+        time.sleep(0.1)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 def find(query: str) -> LiveSession:
@@ -131,7 +198,8 @@ def find(query: str) -> LiveSession:
 def to_json(s: LiveSession) -> dict:
     return {"id": s.short_id, "name": s.name, "path": str(s.cwd), "kind": s.kind, "status": s.status,
             "started_at": s.started_at.isoformat(timespec="seconds"), "rss_mb": s.rss_mb,
-            "project": s.project, "from_phone": s.from_phone}
+            "project": s.project, "from_phone": s.from_phone,
+            "closable": s.protected is None, "protected": s.protected}
 
 
 DISPATCHER_NAME = "Диспетчер"

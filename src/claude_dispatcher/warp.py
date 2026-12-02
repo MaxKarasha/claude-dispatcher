@@ -13,6 +13,10 @@ import tomlkit
 
 STALE_SECONDS = 120
 
+# Після команди: якщо Claude завершився штатно (/exit — 0, Ctrl+C — 130, `cdp stop` — 143),
+# оболонка виходить і Warp закриває вкладку. Інший код (помилка запуску) — вкладка лишається з повідомленням.
+CLOSE_ON_EXIT = "; case $? in 0|130|143) exit;; esac"
+
 
 def tab_config_dir() -> Path:
     return Path(os.environ.get("CDP_WARP_TAB_DIR") or os.path.expanduser("~/.warp/tab_configs"))
@@ -42,7 +46,7 @@ def open_tab(cwd: Path, argv: list[str], title: str) -> Path:
     pane["id"] = "main"
     pane["type"] = "terminal"
     pane["directory"] = str(cwd)
-    pane["commands"] = [shlex.join(argv)]
+    pane["commands"] = [shlex.join(argv) + CLOSE_ON_EXIT]
     panes = tomlkit.aot()
     panes.append(pane)
     doc["panes"] = panes

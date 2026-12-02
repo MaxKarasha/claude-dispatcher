@@ -222,6 +222,26 @@ def cmd_open(a) -> int:
     return 0
 
 
+def cmd_stop(a) -> int:
+    from . import sessions
+
+    import subprocess
+
+    try:
+        s = sessions.find(a.session)
+        sessions.stop(s)
+    except (LookupError, ValueError, OSError, subprocess.SubprocessError, sessions.SessionsUnavailable) as e:
+        if a.json:
+            _emit({"status": "failed", "error": str(e)}, True, "")
+        else:
+            print(str(e), file=sys.stderr)
+        return 1
+    name = s.project or s.name
+    _emit({"status": "stopped", "id": s.short_id, "name": name}, a.json,
+          f"✔ {name}: сесію закрито, розмова збережена")
+    return 0
+
+
 def cmd_dispatcher(a) -> int:
     from . import dispatcher
 
@@ -295,6 +315,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("open", help="відкрити фонову сесію у вкладці Warp")
     s.add_argument("session", help="id або назва сесії")
     s.set_defaults(func=cmd_open)
+
+    s = sub.add_parser("stop", help="закрити сесію (фонову чи у вкладці); розмова зберігається")
+    s.add_argument("session", help="id або назва сесії")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_stop)
 
     s = sub.add_parser("dispatcher", help="запустити диспетчер (сервер Remote Control)")
     s.add_argument("--reset-hub", action="store_true", help="перезаписати CLAUDE.md і settings.json хабу шаблонами")

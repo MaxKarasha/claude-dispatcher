@@ -7,6 +7,7 @@
       "Bash(./cdp sessions*)",
       "Bash(./cdp start*)",
       "Bash(./cdp open*)",
+      "Bash(./cdp stop*)",
       "Bash(./cdp status*)"
     ]
   },

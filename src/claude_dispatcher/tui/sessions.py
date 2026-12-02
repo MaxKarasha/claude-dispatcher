@@ -1,4 +1,4 @@
-"""Екран живих сесій: фонову можна відкрити у вкладці Warp або зупинити."""
+"""Екран живих сесій: фонову можна відкрити у вкладці Warp, будь-яку — закрити."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class SessionsScreen(Screen):
         table.add_columns("Проєкт", "Гілка", "Де", "Статус", "Старт", "Памʼять", "")
         yield table
         yield Static(id="hint")
-        yield Static(keys_line([("↑↓", "вибір"), ("Enter", "відкрити у вкладці"), ("x", "зупинити"),
+        yield Static(keys_line([("↑↓", "вибір"), ("Enter", "відкрити у вкладці"), ("x", "закрити"),
                                 ("r", "оновити"), ("Tab", "проєкти"), ("q", "вийти")]), id="footer")
 
     def on_mount(self) -> None:
@@ -82,7 +82,7 @@ class SessionsScreen(Screen):
         self.query_one("#summary", Static).update(
             Text(f"{len(self.items)} живі · {n_bg} у фоні · {total:.1f} ГБ", style="#8a8f98"))
         self._set_hint("Немає живих сесій Claude." if not self.items else
-                       "Фонову сесію можна відкрити у вкладці Warp або зупинити. Сесії у вкладках — лише перегляд.")
+                       "Enter — фонову відкрити у вкладці Warp. x — закрити сесію (розмова збережеться).")
 
     def _branches(self) -> dict:
         try:
@@ -115,8 +115,9 @@ class SessionsScreen(Screen):
         s = self.current()
         if s is None:
             return
-        if s.kind != "background":
-            self._set_hint("Зупинити звідси можна лише фонову сесію.")
+        name = s.project or s.name
+        if s.protected:
+            self._set_hint(f"«{name}» не закриваю: {s.protected}.")
             return
 
         def done(yes: bool) -> None:
@@ -124,11 +125,13 @@ class SessionsScreen(Screen):
                 try:
                     sess.stop(s)
                 except Exception as e:
-                    self._set_hint(f"✖ Не вдалося зупинити: {e}")
+                    self._set_hint(f"✖ Не вдалося закрити: {e}")
                     return
                 self.load()
+                self._set_hint(f"✔ «{name}» закрито, розмова збережена.")
 
-        self.app.push_screen(ConfirmScreen(f"Зупинити фонову сесію «{s.project or s.name}»?\nРозмова збережеться."), done)
+        where = "фонову сесію" if s.kind == "background" else "сесію у вкладці"
+        self.app.push_screen(ConfirmScreen(f"Закрити {where} «{name}»?\nРозмова збережеться — потім «Продовжити останню»."), done)
 
     def action_refresh(self) -> None:
         self.load()

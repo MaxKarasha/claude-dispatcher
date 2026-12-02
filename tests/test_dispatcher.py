@@ -27,7 +27,7 @@ def test_ensure_hub_keeps_user_edits(tmp_env):
 def test_hub_settings_allow_only_cdp(tmp_env):
     hub = dispatcher.ensure_hub()
     s = json.loads((hub / ".claude" / "settings.json").read_text())
-    assert s["permissions"]["allow"] == ["Bash(./cdp summary*)", "Bash(./cdp list*)", "Bash(./cdp sessions*)", "Bash(./cdp start*)", "Bash(./cdp open*)", "Bash(./cdp status*)"]
+    assert s["permissions"]["allow"] == ["Bash(./cdp summary*)", "Bash(./cdp list*)", "Bash(./cdp sessions*)", "Bash(./cdp start*)", "Bash(./cdp open*)", "Bash(./cdp stop*)", "Bash(./cdp status*)"]
     assert s["env"]["CDP_ORIGIN"] == "dispatcher"
 
 

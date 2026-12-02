@@ -94,7 +94,9 @@ def test_open_tab_quotes_path_with_space_and_cyrillic(tmp_path, monkeypatch):
     import tomlkit
     doc = tomlkit.parse(cfg.read_text()).unwrap()
     assert doc["panes"][0]["directory"] == str(cwd)
-    assert shlex.split(doc["panes"][0]["commands"][0]) == argv
+    cmd = doc["panes"][0]["commands"][0]
+    assert cmd.startswith(shlex.join(argv) + ";")
+    assert shlex.split(cmd.split(";")[0]) == argv
     assert opened == [["open", f"warp://tab_config/{cfg.stem}"]]
 
 
@@ -120,3 +122,17 @@ def test_cli_start_json_ambiguous_exit_3(tmp_env, tmp_path, capsys):
     code = main(["start", "docs", "--tab", "--json"])
     out = json.loads(capsys.readouterr().out)
     assert code == 3 and out["status"] == "ambiguous" and len(out["candidates"]) == 2
+
+
+def test_open_tab_closes_tab_when_claude_exits_cleanly(tmp_path, monkeypatch):
+    """/exit (0), Ctrl+C (130) чи `cdp stop` (143) — вкладка закривається; помилка запуску — лишається."""
+    import subprocess as sp
+    run = sp.run
+    monkeypatch.setenv("CDP_WARP_TAB_DIR", str(tmp_path / "tc"))
+    monkeypatch.setattr(warp.subprocess, "run", lambda argv, check: None)
+    cfg = warp.open_tab(tmp_path, ["true"], title="t")
+    import tomlkit
+    tail = tomlkit.parse(cfg.read_text()).unwrap()["panes"][0]["commands"][0].split(";", 1)[1]
+    for code, closes in ((0, True), (130, True), (143, True), (1, False), (127, False)):
+        r = run(["/bin/zsh", "-c", f"(exit {code});{tail}; echo STILL-OPEN"], capture_output=True, text=True)
+        assert ("STILL-OPEN" not in r.stdout) == closes, code

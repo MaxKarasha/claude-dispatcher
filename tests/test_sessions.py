@@ -96,7 +96,7 @@ def test_cli_sessions_json_shape(fake, capsys):
     data = json.loads(capsys.readouterr().out)
     assert data[0] == {"id": "378e5faa", "name": "shop-api", "path": "/work/shop-api", "kind": "background",
                        "status": "idle", "started_at": data[0]["started_at"], "rss_mb": 390.6, "project": None,
-                       "from_phone": False}
+                       "from_phone": False, "closable": True, "protected": None}
 
 
 def test_dispatcher_running_detects_server(tmp_env, monkeypatch):
@@ -105,3 +105,73 @@ def test_dispatcher_running_detects_server(tmp_env, monkeypatch):
     assert sessions.dispatcher_running() is True
     monkeypatch.setattr(sessions.subprocess, "run", lambda *a, **k: R("  1 /bin/zsh\n"))
     assert sessions.dispatcher_running() is False
+
+
+@pytest.fixture
+def killer(fake, monkeypatch):
+    """Підміняє os.kill: процес «завершується» після SIGTERM."""
+    import signal
+    alive, sent = {101, 102, 103, 104}, []
+
+    def kill(pid, sig):
+        if pid not in alive:
+            raise ProcessLookupError(pid)
+        sent.append((pid, sig))
+        if sig in (signal.SIGTERM, signal.SIGKILL):
+            alive.discard(pid)
+    monkeypatch.setattr(sessions.os, "kill", kill)
+    monkeypatch.setattr(sessions, "_ancestors", lambda: {1, 999})
+    return sent
+
+
+def test_stop_interactive_sends_sigterm(killer):
+    import signal
+    s = next(s for s in sessions.list_live() if s.name == "blog")
+    sessions.stop(s)
+    assert (101, signal.SIGTERM) in killer
+
+
+def test_dispatcher_session_is_protected(killer, monkeypatch, tmp_env):
+    from claude_dispatcher import dispatcher
+    data = json.loads(FIX)
+    data[0]["cwd"] = str(dispatcher.hub_dir())
+    monkeypatch.setattr(sessions, "_agents", lambda: data)
+    s = next(s for s in sessions.list_live() if s.name == "blog")
+    assert s.protected and "диспетчер" in s.protected
+    with pytest.raises(ValueError):
+        sessions.stop(s)
+    assert killer == []
+    assert sessions.to_json(s)["closable"] is False
+
+
+def test_own_session_is_protected(killer, monkeypatch):
+    monkeypatch.setattr(sessions, "_ancestors", lambda: {103})
+    s = next(s for s in sessions.list_live() if s.name == "mobile-app")
+    assert s.protected
+    with pytest.raises(ValueError):
+        sessions.stop(s)
+    assert killer == []
+
+
+def test_stop_interactive_refuses_if_session_already_gone(killer, monkeypatch):
+    s = next(s for s in sessions.list_live() if s.name == "blog")
+    monkeypatch.setattr(sessions, "_agents", lambda: [d for d in json.loads(FIX) if d["pid"] != 101])
+    with pytest.raises(LookupError):
+        sessions.stop(s)
+    assert killer == []
+
+
+def test_cli_stop_json(killer, capsys):
+    assert main(["stop", "blog", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"status": "stopped", "id": "8e04c1ce", "name": "blog"}
+
+
+def test_cli_stop_unknown_json(killer, capsys):
+    assert main(["stop", "nope", "--json"]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "failed" and out["error"]
+
+
+def test_ancestors_includes_own_pid():
+    import os
+    assert os.getpid() in sessions._ancestors()
