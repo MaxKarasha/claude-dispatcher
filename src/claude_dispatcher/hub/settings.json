@@ -1,4 +1,5 @@
 {
+  "model": "haiku",
   "permissions": {
     "allow": [
       "Bash(./cdp summary*)",
@@ -11,5 +12,17 @@
   },
   "env": {
     "CDP_ORIGIN": "dispatcher"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/cdp\" summary --json"
+          }
+        ]
+      }
+    ]
   }
 }

@@ -92,3 +92,13 @@ def test_ensure_hub_upgrades_known_old_release_template(tmp_env):
     (hub / "CLAUDE.md").write_text(old)
     dispatcher.ensure_hub()
     assert "Меню" in (hub / "CLAUDE.md").read_text()
+
+
+def test_hub_uses_fast_model_and_injects_summary_on_start(tmp_env):
+    hub = dispatcher.ensure_hub()
+    s = json.loads((hub / ".claude" / "settings.json").read_text())
+    assert s["model"] == "haiku"
+    cmd = s["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+    assert "cdp" in cmd and "summary" in cmd
+    text = (hub / "CLAUDE.md").read_text()
+    assert "першим повідомленням" in text
