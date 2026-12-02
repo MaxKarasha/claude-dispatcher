@@ -41,7 +41,7 @@ flowchart TB
     RCS -- нова сесія на запит --> DISP
     DISP -- "cdp list / cdp start" --> CORE
     CORE -- "тут / вкладка" --> WARP --> CLAUDE
-    CORE -- "екран заблокований" --> BG --> CLAUDE
+    CORE -- "вкладка не підтвердила старт" --> BG --> CLAUDE
     TUI -- "Сесії → відкрити у вкладці:<br/>claude attach" --> WARP
     CLAUDE -. "claude agents --json" .-> TUI
     CLAUDE <-. "Remote Control" .-> CLOUD
@@ -90,36 +90,30 @@ flowchart TB
     Q["Опитувальник або прапорці<br/>сесія · телефон · де"] --> T["Створити квиток"]
     T --> W{"Де?"}
     W -->|тут| HERE["Тут<br/>exec claude у теці проєкту<br/>процес cdp замінюється на claude"]
-    W -->|вкладка| L{"Екран заблокований?"}
-    L -->|ні| TAB["Вкладка Warp<br/>у вкладці стартує cdp _run «квиток»"]
-    L -->|так| BGS["У фоні<br/>claude --bg --remote-control<br/>квиток: in-background"]
+    W -->|вкладка| TAB["Вкладка Warp<br/>Tab Config + warp://tab_config/…<br/>у вкладці стартує cdp _run «квиток»"]
     TAB --> OK{"Квиток став started<br/>за 15 с?"}
-    BGS --> OK
-    OK -->|так| R1["✔ Готово"]
-    OK -->|ні| R2["✖ Не вдалося + причина"]
+    OK -->|так| R1["✔ started"]
+    OK -->|ні| BGS["У фоні<br/>claude --bg --remote-control"]
+    BGS --> OK2{"claude --bg<br/>повернув id?"}
+    OK2 -->|так| R3["◐ in-background"]
+    OK2 -->|ні| R2["✖ failed + причина"]
 ```
 
 ### Тут
 
 `cdp` робить `chdir` у теку проєкту й замінює себе на `claude` (`os.execvp`). У тебе лишається те саме вікно, а Claude працює в потрібній теці.
 
-### Вкладка Warp **[спайк]**
+### Вкладка Warp
 
-Ядро відкриває нову вкладку Warp, у якій виконується `cdp _run <id квитка>`. Команда `_run` позначає квиток як `started`, переходить у теку й замінює себе на `claude`. Як саме відкрити вкладку, вирішить спайк. Варіанти в порядку переваги:
+Перевірено в спайку (`docs/spike-results.md`): `cdp` пише тимчасовий Tab Config `~/.warp/tab_configs/cdp-<id>.toml` (`directory` — тека проєкту, `commands` — `cdp _run <id квитка>`) і відкриває його через `open "warp://tab_config/cdp-<id>"`. Вкладка зʼявляється в активному вікні Warp приблизно за 2–3 с — **зокрема й на заблокованому Маці**. Команда `_run` позначає квиток як `started`, переходить у теку й замінює себе на `claude`. Конфіг після старту видаляється.
 
-1. **Конфіг вкладки Warp** (`~/.warp/tab_configs/*.toml`: `directory` + `commands`), запущений через URI-схему `warp://`.
-2. **`warp://action/new_tab?path=<тека>` + хук у `.zshrc`**. Нова вкладка відкривається в теці проєкту, хук бачить квиток для цієї теки й запускає `cdp _run`. Додатково потрібен лише рядок у `.zshrc`, який ставить `cdp install-shell`.
-3. **AppleScript (System Events)** — лише як останній варіант: потрібні дозволи Accessibility, і він не працює на заблокованому екрані.
-
-### У фоні (екран заблокований)
+### У фоні (запасний шлях)
 
 ```bash
-claude --bg --remote-control "<проєкт>" [-c] [--permission-mode …]
+claude --bg -n "<проєкт>" --remote-control "<проєкт>" [-c] [--permission-mode …]
 ```
 
-Сесія одразу видна в застосунку Claude. `cdp` записує її id у квиток зі статусом `in-background`. Сівши за Мак, ти сам вирішуєш, які фонові сесії відкрити у вкладках (див. розділ 7а). Чи працюють `--bg` і `--remote-control` разом, ще треба перевірити **[спайк]**.
-
-Чи заблокований екран, `cdp` визначає за ключем `CGSSessionScreenIsLocked` з `CGSessionCopyCurrentDictionary()` (CoreGraphics через ctypes, без сторонніх бібліотек). Перевірено в замірах: працює, ≈0% процесора.
+Лише якщо вкладка не підтвердила старт за 15 с (наприклад, Warp не запущено). Сесія одразу видна в застосунку Claude; `cdp` бере її короткий id з рядка `backgrounded · <id>` і записує в квиток зі статусом `in-background`. Сівши за Мак, ти сам вирішуєш, які фонові сесії відкрити у вкладках (розділ 7а). Тека має бути довіреною для Claude — інакше `cdp` прямо пише, що треба один раз запустити `claude` у ній.
 
 ## 5. Квиток запуску
 
@@ -150,7 +144,7 @@ claude --bg --remote-control "<проєкт>" [-c] [--permission-mode …]
 stateDiagram-v2
     [*] --> created: cdp start
     created --> started: cdp _run у вкладці / тут
-    created --> in_background: екран заблокований,<br/>claude --bg запущено
+    created --> in_background: вкладка не відповіла,<br/>claude --bg запущено
     created --> failed: таймаут 15 с / помилка
     in_background --> attached: ти обрав у «Сесіях»<br/>→ claude attach у вкладці
     in_background --> failed: фонова сесія зникла
@@ -203,7 +197,7 @@ sequenceDiagram
     D-->>Ти: ✔ Відкрив вкладку. «mobile-app» уже в застосунку
 ```
 
-### 6.3. Телефон: Мак заблокований, потім ти вдома
+### 6.3. Телефон: вкладка не відкрилась, потім ти вдома
 
 ```mermaid
 sequenceDiagram
@@ -215,10 +209,10 @@ sequenceDiagram
     participant W as Warp
     Ти->>D: shop-api, продовж останню
     D->>cdp: cdp start shop-api --tab --rc --continue --json
-    cdp->>cdp: екран заблокований
+    cdp->>cdp: вкладка не підтвердила старт за 15 с
     cdp->>BG: claude --bg --remote-control shop-api -c
     cdp-->>D: {"status":"in-background"}
-    D-->>Ти: Мак заблокований, запустив у фоні, сесія вже в застосунку
+    D-->>Ти: вкладка не відкрилась, запустив у фоні, сесія вже в застосунку
     Note over Ти,BG: працюєш із телефона як зазвичай
     Note over M: … ти повернувся й сів за Мак
     M->>cdp: cdp sessions
@@ -347,7 +341,7 @@ claude-dispatcher/
 │   │   ├── here.py
 │   │   ├── warp_tab.py     # [спайк] обраний спосіб відкрити вкладку
 │   │   └── background.py
-│   ├── screen.py           # заблокований / розблокований
+│   ├── warp.py             # Tab Config + warp://tab_config
 │   ├── dispatcher.py       # cdp dispatcher: тека-хаб + exec сервера Remote Control
 │   ├── sessions.py         # claude agents --json + ps → живі сесії
 │   ├── hub/                # шаблони CLAUDE.md і settings.json для хабу
@@ -388,10 +382,6 @@ claude-dispatcher/
 - **Диспетчер має мінімум прав:** лише виклики `cdp`. Сервер Remote Control стоїть у теці-хабі, де немає нічого, крім `CLAUDE.md`.
 - **`cdp` нічого не надсилає в мережу:** усе локально. Мережею займається лише сам Claude Code.
 
-## 13. Що перевіряє спайк (до основної роботи)
+## 13. Що вже перевірено на практиці
 
-1. Як відкрити вкладку Warp одразу з командою: варіант 1, 2 чи 3 з розділу 4.
-2. Чи відкривається вкладка, коли екран заблокований.
-3. Чи працюють разом `claude --bg` і `--remote-control`, і чи можна таку сесію відкрити у вкладці через `claude attach`.
-4. Скільки памʼяті й процесора займає `claude remote-control --no-create-session-in-dir` у простої, і чи можна з телефона відкрити в ньому нову сесію.
-5. Чи встигає Textual показати картки менш ніж за секунду (з кешем реєстру).
+Див. [результати спайку](spike-results.md): вкладка Warp із командою (і на заблокованому Маці), фонова сесія з Remote Control, `claude attach` у вкладці, заміри сервера диспетчера. Лишилось перевірити руками: нову сесію з телефона в сервері «Диспетчер».

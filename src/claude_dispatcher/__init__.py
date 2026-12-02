@@ -1,3 +1,3 @@
 """claude-dispatcher (`cdp`) — диспетчер сесій Claude Code для macOS і Warp."""
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"

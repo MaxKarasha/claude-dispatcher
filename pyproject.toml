@@ -1,6 +1,6 @@
 [project]
 name = "claude-dispatcher"
-version = "0.0.1"
+version = "0.1.0"
 description = "Диспетчер сесій Claude Code для macOS і Warp: картки проєктів, запуск із телефона, живі сесії"
 readme = "README.md"
 license = "MIT"
