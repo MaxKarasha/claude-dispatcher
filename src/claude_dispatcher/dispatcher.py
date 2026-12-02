@@ -257,9 +257,12 @@ def _tree_mb(pid: int) -> float:
     return total / 1024
 
 
+BOLD, RESET = "\x1b[1m", "\x1b[0m"
+
+
 def _draw_status(server: "Server", light: bool) -> None:
     alive = server.alive()
-    lines = ["\x1b[2J\x1b[H", "\x1b[1;30;48;2;217;119;87m cdp \x1b[0m  \x1b[1mДиспетчер\x1b[0m", ""]
+    lines = ["\x1b[2J\x1b[H", "\x1b[1;30;48;2;217;119;87m cdp \x1b[0m  " + BOLD + "Диспетчер" + RESET, ""]
     if alive:
         mode = "лише сервер (--light)" if light else "сервер + постійна сесія-диспетчер"
         lines.append(f"\x1b[32m●\x1b[0m працює · {mode} · ≈{_tree_mb(server.proc.pid):.0f} МБ")
