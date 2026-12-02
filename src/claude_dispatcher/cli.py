@@ -3,23 +3,115 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from dataclasses import replace
 
-COMMANDS = {
-    "list": "список проєктів",
-    "start": "запустити проєкт без опитувальника",
-    "sessions": "живі сесії Claude",
-    "open": "відкрити фонову сесію у вкладці Warp",
-    "status": "квитки запуску за сьогодні",
-    "dispatcher": "запустити диспетчер (сервер Remote Control)",
-}
+from . import config, registry, tickets
+
+
+def _project_json(p) -> dict:
+    return {"name": p.name, "path": str(p.path)}
+
+
+def _emit(data: dict, as_json: bool, text: str) -> None:
+    print(json.dumps(data, ensure_ascii=False) if as_json else text)
+
+
+def _resolve(query: str, as_json: bool, archived: bool = False):
+    """Проєкт або код виходу: 3 — кілька збігів, 4 — не знайдено."""
+    try:
+        return registry.resolve(query, archived=archived)
+    except registry.AmbiguousProject as e:
+        cands = [_project_json(p) for p in e.candidates]
+        _emit({"status": "ambiguous", "candidates": cands, "error": str(e)}, as_json,
+              str(e) + ":\n" + "\n".join(f"  {c['name']}  {c['path']}" for c in cands))
+        return 3
+    except registry.ProjectNotFound as e:
+        _emit({"status": "not-found", "error": str(e)}, as_json, str(e))
+        return 4
+
+
+def cmd_start(a) -> int:
+    from . import launch
+
+    p = _resolve(a.project, a.json)
+    if isinstance(p, int):
+        return p
+    cfg = config.load()
+    ans = config.load_answers(p.path) or cfg.defaults
+    if a.where:
+        ans = replace(ans, where=a.where)
+    if a.rc is not None:
+        ans = replace(ans, remote_control=a.rc)
+    if a.cont:
+        ans = replace(ans, session="continue")
+    if ans.where == "here":
+        launch.exec_here(p, ans, permission_mode=cfg.permission_mode)
+    t = launch.start(p, ans, permission_mode=cfg.permission_mode)
+    data = {"status": t.status, "ticket": t.id, "project": t.name, "path": t.project,
+            "bg_session_id": t.bg_session_id, "error": t.error}
+    msg = {"started": f"✔ {t.name}: відкрито вкладку Warp",
+           "in-background": f"◐ {t.name}: запущено у фоні ({t.bg_session_id}). Відкрити у вкладці: cdp sessions",
+           }.get(t.status, f"✖ {t.name}: не вдалося — {t.error}")
+    _emit(data, a.json, msg)
+    return 0 if t.status in ("started", "in-background") else 1
+
+
+def cmd_run(a) -> int:
+    from . import launch
+
+    launch.run_ticket(a.ticket)
+    return 0
+
+
+def cmd_status(a) -> int:
+    ts = tickets.list_recent(days=1)
+    if a.json:
+        print(json.dumps([t.__dict__ for t in ts], ensure_ascii=False))
+        return 0
+    if not ts:
+        print("Сьогодні запусків не було.")
+    for t in ts:
+        print(f"{t.created_at[11:16]}  {t.name:<24} {t.where:<10} {t.status}" + (f" — {t.error}" if t.error else ""))
+    return 0
+
+
+def _todo(a) -> int:
+    print(f"{a.command}: ще не реалізовано", file=sys.stderr)
+    return 2
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="cdp", description="Диспетчер сесій Claude Code для macOS і Warp.")
     sub = p.add_subparsers(dest="command", metavar="команда")
-    for name, help_ in COMMANDS.items():
-        sub.add_parser(name, help=help_)
+
+    s = sub.add_parser("list", help="список проєктів")
+    s.set_defaults(func=_todo)
+
+    s = sub.add_parser("start", help="запустити проєкт без опитувальника")
+    s.add_argument("project", help="назва, частина назви або шлях")
+    w = s.add_mutually_exclusive_group()
+    w.add_argument("--here", dest="where", action="store_const", const="here", help="у цьому вікні")
+    w.add_argument("--tab", dest="where", action="store_const", const="tab", help="у новій вкладці Warp")
+    r = s.add_mutually_exclusive_group()
+    r.add_argument("--rc", dest="rc", action="store_const", const=True, help="з Remote Control")
+    r.add_argument("--local", dest="rc", action="store_const", const=False, help="без Remote Control")
+    s.add_argument("--continue", dest="cont", action="store_true", help="продовжити останню сесію")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_start, where=None, rc=None)
+
+    s = sub.add_parser("_run", help=argparse.SUPPRESS)
+    s.add_argument("ticket")
+    s.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("status", help="квитки запуску за сьогодні")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_status)
+
+    for name, help_ in (("sessions", "живі сесії Claude"), ("open", "відкрити фонову сесію у вкладці Warp"),
+                        ("dispatcher", "запустити диспетчер (сервер Remote Control)")):
+        sub.add_parser(name, help=help_).set_defaults(func=_todo)
     return p
 
 
@@ -28,5 +120,4 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         print("ще не реалізовано", file=sys.stderr)
         return 2
-    print(f"{args.command}: ще не реалізовано", file=sys.stderr)
-    return 2
+    return args.func(args)
