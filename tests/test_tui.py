@@ -256,6 +256,8 @@ async def test_survey_fits_narrow_terminal(five):
 
 # ---- головне меню ----
 
+from claude_dispatcher import procs as procs_mod
+
 from claude_dispatcher.tui.app import ActionRequest
 
 
@@ -263,6 +265,7 @@ from claude_dispatcher.tui.app import ActionRequest
 def home_env(five, monkeypatch):
     monkeypatch.setattr(sess_mod, "list_live", lambda: [_live("shop-api", "background", "378e5faa")])
     monkeypatch.setattr(sess_mod, "dispatcher_running", lambda: False)
+    monkeypatch.setattr(procs_mod, "scan", lambda sessions=None: [])
     return five
 
 
@@ -277,7 +280,8 @@ async def test_home_lists_all_commands_with_hints(home_env):
         await app.workers.wait_for_complete()
         await pilot.pause()
         text = home_text(app)
-        for cmd in ("cdp p", "cdp sessions", "cdp dispatcher", "cdp add", "cdp list --archived", "cdp edit", "cdp status"):
+        for cmd in ("cdp p", "cdp sessions", "cdp dispatcher", "cdp add", "cdp list --archived", "cdp edit", "cdp status",
+                    "cdp procs"):
             assert cmd in text, cmd
         assert "5 проєктів" in text and "1 жива сесія" in text and "диспетчер не запущено" in text
 
@@ -389,3 +393,72 @@ async def test_x_on_protected_session_only_explains(fake_sessions):
         assert app.screen.__class__.__name__ == "SessionsScreen"
         assert fake_sessions["stopped"] == []
         assert "диспетчер" in app.screen.hint
+
+
+# ---- процеси ----
+
+def _group(pid, label, state, session=None, ports=()):
+    import time
+    from claude_dispatcher.procs import ProcGroup, SessionRef
+    return ProcGroup(pid=pid, start=time.time() - 7200, label=label, command=label, pids=[pid], cwd=None,
+                     project="shop-api", state=state, session=SessionRef("aaaa", session, None) if session else None,
+                     ports=list(ports), rss_mb=50.0, cpu=0.0)
+
+
+@pytest.fixture
+def fake_procs(home_env, monkeypatch):
+    state = {"list": [_group(300, "python3 -m http.server", "closed", "shop-api", [8000]),
+                      _group(200, "npm run dev", "active", "shop-api", [5310])], "stopped": []}
+    monkeypatch.setattr(procs_mod, "scan", lambda sessions=None: list(state["list"]))
+
+    def stop(g):
+        state["stopped"].append(g.pid)
+        state["list"] = [x for x in state["list"] if x.pid != g.pid]
+        return 1
+    monkeypatch.setattr(procs_mod, "stop", stop)
+    return state
+
+
+async def test_home_8_opens_processes(fake_procs):
+    app = CdpApp(start_screen="home")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.press("8")
+        await pilot.pause()
+        assert app.screen.__class__.__name__ == "ProcessesScreen"
+        from textual.widgets import DataTable
+        row = " ".join(str(c) for c in app.screen.query_one(DataTable).get_row_at(0))
+        assert "http.server" in row and "закрита" in row and ":8000" in row and "2 год" in row
+        await pilot.press("escape")
+        assert app.screen.__class__.__name__ == "HomeScreen"
+
+
+async def test_home_summary_warns_about_orphans(fake_procs):
+    app = CdpApp(start_screen="home")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert "1 процес без сесії" in home_text(app)
+
+
+async def test_x_stops_process_after_confirmation(fake_procs):
+    app = CdpApp(start_screen="procs")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("down", "x")
+        assert fake_procs["stopped"] == []
+        await pilot.press("y")
+        await pilot.pause()
+        assert fake_procs["stopped"] == [200]
+        assert "Зупинено" in app.screen.hint
+        await pilot.press("up")
+        await pilot.pause()
+        assert "PID 300" in app.screen.hint
+
+
+async def test_o_without_port_explains(fake_procs, monkeypatch):
+    fake_procs["list"] = [_group(400, "sleep 100", "unknown")]
+    app = CdpApp(start_screen="procs")
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("o")
+        assert "порту" in app.screen.hint

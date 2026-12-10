@@ -242,6 +242,37 @@ def cmd_stop(a) -> int:
     return 0
 
 
+def cmd_procs(a) -> int:
+    from . import procs
+
+    if a.stop:
+        try:
+            g = procs.find(a.stop)
+            n = procs.stop(g)
+        except (LookupError, ValueError, OSError) as e:
+            _emit({"status": "failed", "error": str(e)}, a.json, str(e))
+            return 1
+        _emit({"status": "stopped", "pid": g.pid, "label": g.label, "count": n}, a.json,
+              f"✔ Зупинено «{g.label[:60]}» (PID {g.pid})" + (f" і {n - 1} дочірніх" if n > 1 else ""))
+        return 0
+    gs = procs.scan()
+    if a.json:
+        print(json.dumps([procs.to_json(g) for g in gs], ensure_ascii=False))
+        return 0
+    if sys.stdout.isatty() and not a.plain:
+        from .tui.app import run
+
+        return run(start_screen="procs")
+    if not gs:
+        print("Жодна сесія Claude зараз нічого не тримає запущеним.")
+    for g in gs:
+        who = procs.STATE_TEXT.get(g.state, g.state) + (f" «{g.session.name}»" if g.session else "")
+        ports = " ".join(f":{p}" for p in g.ports)
+        print(f"{g.pid:>6}  {g.label[:48]:<48}  {(g.project or '—')[:20]:<20}  {procs.age_text(g.age_s):>10}  "
+              f"{g.rss_mb:>5.0f} МБ  {ports:<12} {who}")
+    return 0
+
+
 def cmd_dispatcher(a) -> int:
     from . import dispatcher
 
@@ -320,6 +351,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("session", help="id або назва сесії")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_stop)
+
+    s = sub.add_parser("procs", help="процеси від сесій Claude: сервери, скрипти; зупинити забуте")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--plain", action="store_true", help="простий текст без TUI")
+    s.add_argument("--stop", metavar="PID|назва", help="зупинити процес разом із дочірніми")
+    s.set_defaults(func=cmd_procs)
 
     s = sub.add_parser("dispatcher", help="запустити диспетчер (сервер Remote Control)")
     s.add_argument("--reset-hub", action="store_true", help="перезаписати CLAUDE.md і settings.json хабу шаблонами")

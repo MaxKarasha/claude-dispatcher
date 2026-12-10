@@ -45,6 +45,12 @@ class CdpApp(App[LaunchRequest | None]):
 
             self.push_screen(HomeScreen())
             return
+        if self.start_screen == "procs":
+            from .home import HomeScreen
+
+            self.push_screen(HomeScreen())
+            self.action_show_procs()
+            return
         self.push_screen(ProjectsScreen(self.initial_query))
         if self.start_screen == "sessions":
             self.action_show_sessions()
@@ -68,6 +74,11 @@ class CdpApp(App[LaunchRequest | None]):
         from .sessions import SessionsScreen
 
         self.push_screen(SessionsScreen())
+
+    def action_show_procs(self) -> None:
+        from .procs import ProcessesScreen
+
+        self.push_screen(ProcessesScreen())
 
     def action_show_projects(self) -> None:
         if len(self.screen_stack) >= 2 and isinstance(self.screen_stack[-2], ProjectsScreen):

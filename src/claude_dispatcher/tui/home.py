@@ -24,6 +24,7 @@ ITEMS = [
     ("5", "Архів", "сховані проєкти; Enter — повернути", "cdp list --archived", "archive"),
     ("6", "Редагувати каталог", "projects.toml у редакторі: назви, архів, режими", "cdp edit", "edit"),
     ("7", "Запуски сьогодні", "що запускалось, звідки й чи вдалося", "cdp status", "status"),
+    ("8", "Процеси", "сервери й скрипти від сесій; зупинити забуте", "cdp procs", "procs"),
 ]
 
 
@@ -83,7 +84,7 @@ class HomeScreen(Screen):
                 yield MenuItem(k, title, hint, cmd)
         yield Static(Text("Порада: `cdp <частина назви>` — одразу до проєкту, `cdp --help` — усі команди.",
                           style="italic #8a8f98"), id="home-tip")
-        yield Static(keys_line([("↑↓", "вибір"), ("Enter", "відкрити"), ("1–7", "одразу"), ("q", "вийти")]), id="footer")
+        yield Static(keys_line([("↑↓", "вибір"), ("Enter", "відкрити"), ("1–8", "одразу"), ("q", "вийти")]), id="footer")
 
     def on_mount(self) -> None:
         self._paint()
@@ -93,9 +94,9 @@ class HomeScreen(Screen):
         self.run_worker(self._summary, thread=True)
 
     def _summary(self) -> None:
-        from .. import sessions
+        from .. import procs, sessions
 
-        parts = []
+        parts, ss = [], None
         try:
             parts.append(plural(len(registry.load()), ("проєкт", "проєкти", "проєктів")))
         except Exception:
@@ -106,6 +107,12 @@ class HomeScreen(Screen):
             parts.append(plural(len(ss), ("жива сесія", "живі сесії", "живих сесій")) + (f" ({bg} у фоні)" if bg else ""))
         except Exception:
             parts.append("сесії недоступні")
+        try:
+            orphaned = sum(g.orphaned for g in procs.scan(sessions=ss or []))
+            if orphaned:
+                parts.append("⚠ " + plural(orphaned, ("процес", "процеси", "процесів")) + " без сесії → 8")
+        except Exception:
+            pass
         if getattr(self.app, "dispatcher_mode", False):
             parts.append("● диспетчер працює у цій вкладці")
         else:
@@ -137,6 +144,8 @@ class HomeScreen(Screen):
             app.push_screen(ArchiveScreen())
         elif action == "status":
             app.push_screen(StatusScreen())
+        elif action == "procs":
+            app.action_show_procs()
         elif action == "add":
             def done(path: str | None) -> None:
                 if not path:
