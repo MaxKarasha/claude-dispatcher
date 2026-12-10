@@ -275,7 +275,7 @@ def cmd_procs(a) -> int:
     for g in gs:
         who = procs.STATE_TEXT.get(g.state, g.state) + (f" «{g.session.name}»" if g.session else "")
         ports = " ".join(f":{p}" for p in g.ports)
-        print(f"{g.pid:>6}  {g.label[:48]:<48}  {(g.project or '—')[:20]:<20}  {procs.age_text(g.age_s):>10}  "
+        print(f"{g.pid:>6}  {g.what[:30]:<30}  {g.label[:36]:<36}  {g.where[:26]:<26}  {procs.age_text(g.age_s):>11}  "
               f"{g.rss_mb:>5.0f} МБ  {ports:<12} {who}")
     return 0
 

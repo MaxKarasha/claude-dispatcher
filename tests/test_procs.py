@@ -211,3 +211,53 @@ def test_hub_teaches_dispatcher_about_procs(tmp_env):
     assert "./cdp procs --json" in text and "./cdp procs --stop" in text and "«Процеси»" in text
     import json
     assert "Bash(./cdp procs*)" in json.loads((hub / ".claude" / "settings.json").read_text())["permissions"]["allow"]
+
+
+def test_describes_what_where_and_tree(world):
+    gs = by_pid(procs.scan(sessions=world["sessions"]))
+    assert gs[200].what == "Node.js · vite (run dev)"
+    assert gs[200].tree == "zsh 200 → npm 201 → node (vite) 202"
+    assert gs[200].main_command.startswith("node /work/shop/node_modules/.bin/vite")
+    assert gs[300].what == "Python · http.server" and gs[300].where == "blog"
+
+
+@pytest.mark.parametrize("cmd, what", [
+    ("node /Users/x/0. Pet-projects/app/node_modules/.bin/vite --port 5310", "Node.js · vite"),
+    ("node /a/node_modules/next/dist/bin/next dev", "Node.js · next dev"),
+    ("node /a/node_modules/@storybook/cli/bin/index.js", "Node.js · @storybook/cli"),
+    ("node server.js", "Node.js · server.js"),
+    ("/usr/bin/python3 /a b/manage.py runserver 0:8000", "Python · Django runserver"),
+    ("/opt/homebrew/bin/uvicorn app:app --reload", "Python · uvicorn"),
+    ("(python3.10)", "Python"),
+    ("adb -L tcp:5037 fork-server server", "Android · adb"),
+    ("npx -y serve", "Node.js · npx serve"),
+    ("/usr/local/bin/my-daemon --x", "my-daemon"),
+])
+def test_proc_what(cmd, what):
+    assert procs._proc_what(cmd) == what
+
+
+def test_wait_loops_say_what_they_wait_for():
+    order = [(1, 0)]
+    table = {1: procs.Proc(1, 0, ME, 0, 0.0, 0.0, "zsh")}
+    assert procs.describe(order, table, {}, "while [ ! -f /tmp/x/out.png ]; do sleep 5; done")[0] == "shell · чекає на out.png"
+    assert procs.describe(order, table, {}, "until [ -s '/tmp/a b/res.json' ]; do sleep 1; done")[0] == "shell · чекає на res.json"
+    assert procs.describe(order, table, {}, "for i in 1 2; do echo; done")[0] == "shell · цикл"
+
+
+def test_where_shows_subfolder_and_worktree(tmp_path):
+    root = tmp_path / "shop"
+    proj = (root, "shop")
+    assert procs.where_of(root, proj) == "shop"
+    assert procs.where_of(root / "app", proj) == "shop/app"
+    assert procs.where_of(root / "a" / "b" / "c", proj) == "shop/…/b/c"
+    assert procs.where_of(root / ".claude" / "worktrees" / "agent-abcdef1234567890", proj) == "shop ⑂ agent-abcdef12"
+    assert procs.where_of(root / "app" / ".worktrees" / "feat-x", proj) == "shop/app ⑂ feat-x"
+
+
+def test_hides_fresh_commands_of_live_sessions_but_not_orphans(world):
+    from datetime import datetime
+    t = datetime.now()
+    now = t.strftime("%a %b ") + f"{t.day:>2}" + t.strftime(" %H:%M:%S %Y")  # формат lstart: «Wed Dec  2 …»
+    world["ps"] = [l.replace(START, now) if l.split()[0] in ("200", "300") else l for l in world["ps"]]
+    assert set(by_pid(procs.scan(sessions=world["sessions"]))) == {300}

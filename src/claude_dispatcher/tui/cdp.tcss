@@ -88,3 +88,7 @@ MenuItem {
     height: 1fr;
     margin: 0 1;
 }
+#detail {
+    height: 3;
+    margin: 1 1 0 1;
+}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 
 from rich.text import Text
 from textual.app import ComposeResult
@@ -22,7 +23,19 @@ STATE_CELL = {
 }
 
 
-LABEL_W = 44  # довга команда інакше розтягує колонку й виштовхує решту за екран; повна — у підказці знизу
+def cut(s: str, n: int) -> str:
+    return s if len(s) <= n else s[:max(1, n - 1)] + "…"
+
+
+def flex_widths(total: int, fixed: int, columns: int) -> tuple[int, int, int]:
+    """Ширини «Що», «Команда», «Де» так, щоб уся таблиця влізла в екран (решта колонок — за вмістом).
+
+    Довге значення інакше розтягує колонку й виштовхує решту за край; повністю воно є в деталях під таблицею.
+    """
+    free = max(36, total - fixed - 2 * columns - 2)
+    what = max(12, free * 36 // 100)
+    label = max(10, free * 34 // 100)
+    return what, label, max(10, free - what - label)
 
 
 class ProcessesScreen(Screen):
@@ -52,9 +65,9 @@ class ProcessesScreen(Screen):
         yield Static(head, id="header")
         yield Static(id="summary")
         table = DataTable(id="table", cursor_type="row")
-        table.add_columns("Процес", "Проєкт", "Сесія", "Порти", "Живе", "Памʼять", "CPU")
+        table.add_columns("Що", "Команда", "Де", "Сесія", "Порти", "Живе", "Памʼять", "CPU")
         yield table
-        yield Static(id="hint")
+        yield Static(id="detail")
         yield Static(keys_line([("↑↓", "вибір"), ("x", "зупинити"), ("o", "відкрити порт"), ("r", "оновити"),
                                 ("Esc", "назад"), ("q", "вийти")]), id="footer")
 
@@ -64,30 +77,52 @@ class ProcessesScreen(Screen):
 
     def _set_hint(self, text: str) -> None:
         self.hint = text
-        self.query_one("#hint", Static).update(Text(text, style="italic #8a8f98"))
+        # Кожен рядок деталей — в один рядок екрана: довге обрізаємо «…», а не переносимо.
+        width = max(20, (self.size.width or self.app.size.width) - 2)
+        lines = [cut(line, width) for line in text.split("\n")]
+        self.query_one("#detail", Static).update(Text("\n".join(lines), style="italic #8a8f98"))
 
     def load(self) -> None:
-        table = self.query_one(DataTable)
-        table.clear()
         try:
             self.items = procs.scan()
         except Exception as e:  # ps/lsof зламались — не валимо TUI
             self.items = []
+            self.query_one(DataTable).clear()
             self._set_hint(f"✖ Не вдалося прочитати процеси: {e}")
             return
+        self.render_rows()
+
+    def on_resize(self, event) -> None:
+        if self.items:
+            self.render_rows()
+
+    def render_rows(self) -> None:
+        table = self.query_one(DataTable)
+        row = table.cursor_row
+        table.clear()
+        cells = []
         for g in self.items:
             state, style = STATE_CELL.get(g.state, (g.state, "#8a8f98"))
             who = f"{state} · {g.session.name}" if g.session and g.session.name != g.project else state
+            cells.append((g, cut(who, 24), style, " ".join(f":{p}" for p in g.ports), procs.age_text(g.age_s),
+                          f"{g.rss_mb:.0f} МБ", f"{g.cpu:.0f}%" if g.cpu >= 1 else "—"))
+        heads = ("Сесія", "Порти", "Живе", "Памʼять", "CPU")
+        fixed = sum(max([len(h)] + [len(c[i]) for c in cells]) for h, i in zip(heads, (1, 3, 4, 5, 6)))
+        what_w, label_w, where_w = flex_widths(self.size.width or self.app.size.width, fixed, 8)
+        for g, who, style, ports, age, mem, cpu in cells:
             table.add_row(
-                Text(g.label if len(g.label) <= LABEL_W else g.label[:LABEL_W - 1] + "…", style="bold white"),
-                Text(g.project or (short_path(g.cwd) if g.cwd else "—"), style="#c8ccd4"),
+                Text(cut(g.what or "—", what_w), style="bold white"),
+                Text(cut(g.label, label_w), style="#c8ccd4"),
+                Text(cut(g.where or g.project or "—", where_w), style="#c8ccd4"),
                 Text(who, style=style),
-                Text(" ".join(f":{p}" for p in g.ports), style="cyan"),
-                Text(procs.age_text(g.age_s), style=f"bold {ACCENT}" if g.orphaned and g.age_s > 3600 else "#c8ccd4"),
-                Text(f"{g.rss_mb:.0f} МБ"),
-                Text(f"{g.cpu:.0f}%" if g.cpu >= 1 else "—", style="yellow" if g.cpu >= 20 else "#8a8f98"),
+                Text(ports, style="cyan"),
+                Text(age, style=f"bold {ACCENT}" if g.orphaned and g.age_s > 3600 else "#c8ccd4"),
+                Text(mem),
+                Text(cpu, style="yellow" if g.cpu >= 20 else "#8a8f98"),
                 key=f"{g.pid}:{int(g.start)}",
             )
+        if row and self.items:
+            table.move_cursor(row=min(row, len(self.items) - 1))
         orphaned = sum(g.orphaned for g in self.items)
         total = sum(g.rss_mb for g in self.items)
         parts = [f"{len(self.items)} процесів", f"{orphaned} без живої сесії", f"{total:.0f} МБ"]
@@ -110,9 +145,19 @@ class ProcessesScreen(Screen):
         g = self.current()
         if g is None:
             return
-        where = short_path(g.cwd) if g.cwd else "тека невідома"
-        extra = f" · ще {len(g.pids) - 1} дочірніх" if len(g.pids) > 1 else ""
-        self._set_hint(f"PID {g.pid}{extra} · {procs.STATE_TEXT.get(g.state, g.state)} · {where}\n{g.label}")
+        from datetime import datetime
+
+        who = procs.STATE_TEXT.get(g.state, g.state)
+        if g.session:
+            who += f" «{g.session.name}» ({g.session.short_id})"
+        started = datetime.fromtimestamp(g.start).strftime("%d.%m %H:%M")
+        n = len(g.pids)
+        head = (f"PID {g.pid} · {g.what} · {who} · старт {started} · {n} {'процес' if n == 1 else 'процеси' if n < 5 else 'процесів'}"
+                f" · {g.rss_mb:.0f} МБ" + (f" · http://localhost:{g.ports[0]}" if g.ports else ""))
+        cwd = short_path(g.cwd) if g.cwd else "тека невідома"
+        home = str(Path.home())
+        main = g.main_command.replace(home + "/", "~/")
+        self._set_hint(f"{head}\nдерево: {g.tree or g.pid}\n{cwd} $ {main}")
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         self._show_current()
