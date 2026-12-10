@@ -178,3 +178,36 @@ def test_cli_stop_by_pid(world, monkeypatch, capsys):
     assert main(["procs", "--stop", "300"]) == 0
     assert stopped == [300] and "Зупинено" in capsys.readouterr().out
     assert main(["procs", "--stop", "4242"]) == 1
+
+
+def test_cli_stop_by_port_and_json_has_human_fields(world, monkeypatch, capsys):
+    from claude_dispatcher import sessions
+    monkeypatch.setattr(sessions, "list_live", lambda: world["sessions"])
+    stopped = []
+    monkeypatch.setattr(procs, "stop", lambda g: stopped.append(g.pid) or 3)
+    assert main(["procs", "--stop", ":5310", "--json"]) == 0
+    assert stopped == [200]
+    import json
+    assert json.loads(capsys.readouterr().out) == {"status": "stopped", "pid": 200, "label": "npm run dev -- --port 5310",
+                                                   "count": 3}
+    main(["procs", "--json"])
+    d = json.loads(capsys.readouterr().out)[0]
+    assert d["orphaned"] is True and d["state_text"] == "сесія невідома" and d["age"].endswith(("дн", "год", "хв", "с"))
+
+
+def test_summary_counts_orphaned_procs(world, monkeypatch, capsys):
+    from claude_dispatcher import sessions
+    monkeypatch.setattr(sessions, "list_live", lambda: world["sessions"])
+    monkeypatch.setattr(sessions, "dispatcher_running", lambda: False)
+    import json
+    assert main(["summary", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["orphaned_procs"] == 1
+
+
+def test_hub_teaches_dispatcher_about_procs(tmp_env):
+    from claude_dispatcher import dispatcher
+    hub = dispatcher.ensure_hub()
+    text = (hub / "CLAUDE.md").read_text()
+    assert "./cdp procs --json" in text and "./cdp procs --stop" in text and "«Процеси»" in text
+    import json
+    assert "Bash(./cdp procs*)" in json.loads((hub / ".claude" / "settings.json").read_text())["permissions"]["allow"]

@@ -316,8 +316,9 @@ def scan(sessions: list | None = None) -> list[ProcGroup]:
 def find(query: str, groups: list[ProcGroup] | None = None) -> ProcGroup:
     gs = scan() if groups is None else groups
     q = query.strip().lower()
-    if q.isdigit():
-        hits = [g for g in gs if int(q) in g.pids]
+    if q.lstrip(":").isdigit():  # PID, а якщо такого немає — порт («5310» чи «:5310»)
+        n = int(q.lstrip(":"))
+        hits = [g for g in gs if n in g.pids] or [g for g in gs if n in g.ports]
     else:
         hits = [g for g in gs if q in g.label.lower() or q in (g.project or "").lower()]
     if len(hits) == 1:
@@ -383,5 +384,6 @@ def to_json(g: ProcGroup) -> dict:
     return {"pid": g.pid, "label": g.label, "command": g.command, "pids": g.pids,
             "cwd": str(g.cwd) if g.cwd else None, "project": g.project, "state": g.state,
             "session": {"id": g.session.short_id, "name": g.session.name} if g.session else None,
-            "ports": g.ports, "rss_mb": g.rss_mb, "cpu": g.cpu, "age_s": int(g.age_s),
+            "state_text": STATE_TEXT.get(g.state, g.state), "orphaned": g.orphaned,
+            "ports": g.ports, "rss_mb": g.rss_mb, "cpu": g.cpu, "age_s": int(g.age_s), "age": age_text(g.age_s),
             "started_at": datetime.fromtimestamp(g.start).isoformat(timespec="seconds")}

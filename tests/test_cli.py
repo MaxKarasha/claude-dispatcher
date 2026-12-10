@@ -84,7 +84,9 @@ def test_summary_json_shape(tmp_env, tmp_path, monkeypatch, capsys):
     add_history(tmp_env["claude"], a)
     monkeypatch.setattr(sessions, "list_live", lambda: [])
     monkeypatch.setattr(sessions, "dispatcher_running", lambda: True)
+    from claude_dispatcher import procs
+    monkeypatch.setattr(procs, "scan", lambda sessions=None: [])
     assert main(["summary", "--json"]) == 0
     d = _json.loads(capsys.readouterr().out)
-    assert d["projects"] == 1 and d["sessions"] == 0 and d["background"] == 0
+    assert d["projects"] == 1 and d["sessions"] == 0 and d["background"] == 0 and d["orphaned_procs"] == 0
     assert d["dispatcher"] is True and d["recent"][0]["name"] == "a"

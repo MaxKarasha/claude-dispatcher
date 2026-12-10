@@ -111,22 +111,29 @@ def cmd_edit(a) -> int:
 
 
 def cmd_summary(a) -> int:
-    from . import sessions
+    from . import procs, sessions
 
     ps = registry.load()
     names = registry.display_names(ps)
+    ss = []
     try:
         ss = sessions.list_live()
         n_s, n_bg = len(ss), sum(s.kind == "background" for s in ss)
     except sessions.SessionsUnavailable:
         n_s = n_bg = None
+    try:
+        orphaned = sum(g.orphaned for g in procs.scan(sessions=ss))
+    except Exception:
+        orphaned = None
     data = {"projects": len(ps), "sessions": n_s, "background": n_bg, "dispatcher": sessions.dispatcher_running(),
+            "orphaned_procs": orphaned,
             "recent": [{"name": names[p.path], "path": str(p.path), "branch": p.branch} for p in ps[:9]]}
     if a.json:
         print(json.dumps(data, ensure_ascii=False))
         return 0
     print(f"Проєктів: {data['projects']} · сесій: {n_s if n_s is not None else '—'} (у фоні {n_bg or 0}) · "
-          f"диспетчер: {'працює' if data['dispatcher'] else 'не запущено'}")
+          f"диспетчер: {'працює' if data['dispatcher'] else 'не запущено'}"
+          + (f" · ⚠ процесів без сесії: {orphaned} (cdp procs)" if orphaned else ""))
     for i, r in enumerate(data["recent"], 1):
         print(f"{i}  {r['name']}" + (f"  ⎇ {r['branch']}" if r["branch"] else ""))
     return 0
@@ -355,7 +362,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("procs", help="процеси від сесій Claude: сервери, скрипти; зупинити забуте")
     s.add_argument("--json", action="store_true")
     s.add_argument("--plain", action="store_true", help="простий текст без TUI")
-    s.add_argument("--stop", metavar="PID|назва", help="зупинити процес разом із дочірніми")
+    s.add_argument("--stop", metavar="PID|порт|назва", help="зупинити процес разом із дочірніми")
     s.set_defaults(func=cmd_procs)
 
     s = sub.add_parser("dispatcher", help="запустити диспетчер (сервер Remote Control)")
