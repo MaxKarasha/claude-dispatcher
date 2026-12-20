@@ -8,6 +8,7 @@ from pathlib import Path
 from textual.app import App
 
 from ..config import Answers
+from ..i18n import _
 from .projects import ProjectsScreen
 
 
@@ -124,20 +125,21 @@ def run(initial_query: str | None = None, start_screen: str = "projects") -> int
         return 0
     project = next((p for p in registry.load(use_cache=False) if p.path == req.project_path), None)
     if project is None:
-        print("cdp: проєкт зник із каталогу")
+        print("cdp: " + _("проєкт зник із каталогу"))
         return 1
     cfg = config.load()
     if req.answers.where == "here":
         launch.exec_here(project, req.answers, permission_mode=cfg.permission_mode)
-    print(f"… відкриваю вкладку Warp для «{project.name}»")
+    print("… " + _("відкриваю вкладку Warp для «{name}»", name=project.name))
     t = launch.start(project, req.answers, permission_mode=cfg.permission_mode)
     if t.status == "started":
-        print(f"✔ {project.name}: вкладку відкрито")
+        print("✔ " + _("{name}: вкладку відкрито", name=project.name))
         return 0
     if t.status == "in-background":
-        print(f"◐ {project.name}: вкладка не відкрилась, сесію запущено у фоні ({t.bg_session_id}). Відкрити: cdp sessions")
+        print("◐ " + _("{name}: вкладка не відкрилась, сесію запущено у фоні ({id}). Відкрити: cdp sessions",
+                       name=project.name, id=t.bg_session_id))
         return 0
-    print(f"✖ {project.name}: не вдалося — {t.error}")
+    print("✖ " + _("{name}: не вдалося — {error}", name=project.name, error=t.error))
     return 1
 
 
@@ -150,7 +152,7 @@ def run_dispatcher_menu() -> int:
         catalog.load()
         config.load()
     except (catalog.CatalogError, config.ConfigError) as e:
-        print(f"cdp: {e}\nНатисни Enter…")
+        print(f"cdp: {e}\n" + _("Натисни Enter…"))
         input()
         return 0
     notice = None

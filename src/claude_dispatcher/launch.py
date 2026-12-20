@@ -14,6 +14,7 @@ from typing import NoReturn
 from . import tickets, warp
 from .config import Answers
 from .history import norm
+from .i18n import N_, _
 from .paths import claude_json
 from .registry import Project
 from .tickets import Ticket
@@ -21,8 +22,8 @@ from .tickets import Ticket
 TAB_TIMEOUT = 15.0
 CLAIM_GRACE = 2.0
 BG_TIMEOUT = 60.0
-UNTRUSTED = "Тека ще не довірена для Claude. Запусти `claude` у ній один раз за Маком і прийми запит на довіру."
-NO_CLAUDE = "Команду claude не знайдено в PATH — встанови Claude Code або додай його в PATH."
+UNTRUSTED = N_("Тека ще не довірена для Claude. Запусти `claude` у ній один раз за Маком і прийми запит на довіру.")
+NO_CLAUDE = N_("Команду claude не знайдено в PATH — встанови Claude Code або додай його в PATH.")
 
 
 def is_trusted(path: Path) -> bool:
@@ -71,9 +72,9 @@ def _run_command(tid: str) -> list[str]:
 
 def _explain(output: str) -> str:
     if "not trusted" in output:
-        return UNTRUSTED
+        return _(UNTRUSTED)
     line = next((l for l in output.strip().splitlines() if l.strip()), "")
-    return line or "claude --bg завершився з помилкою"
+    return line or _("claude --bg завершився з помилкою")
 
 
 def start_background(t: Ticket) -> Ticket:
@@ -81,9 +82,9 @@ def start_background(t: Ticket) -> Ticket:
         r = subprocess.run(claude_args(t, background=True), cwd=Path(t.project),
                            capture_output=True, text=True, timeout=BG_TIMEOUT)
     except FileNotFoundError:
-        return tickets.update(t.id, status="failed", where="background", error=NO_CLAUDE)
+        return tickets.update(t.id, status="failed", where="background", error=_(NO_CLAUDE))
     except subprocess.TimeoutExpired:
-        return tickets.update(t.id, status="failed", where="background", error="claude --bg не відповів вчасно")
+        return tickets.update(t.id, status="failed", where="background", error=_("claude --bg не відповів вчасно"))
     out = (r.stdout or "") + (r.stderr or "")
     m = re.search(r"backgrounded\s*·\s*([0-9a-f]{6,})", out)
     if r.returncode == 0 and m:
@@ -99,9 +100,9 @@ def start(project: Project, answers: Answers, *, permission_mode: str | None = N
     """
     t = _ticket(project, answers, "tab", permission_mode)
     if not project.path.is_dir():
-        return tickets.update(t.id, status="failed", error=f"Теки немає: {project.path}")
+        return tickets.update(t.id, status="failed", error=_("Теки немає: {path}", path=project.path))
     if t.origin == "dispatcher" and not is_trusted(project.path):
-        return tickets.update(t.id, status="failed", error=UNTRUSTED)
+        return tickets.update(t.id, status="failed", error=_(UNTRUSTED))
     cfg, opened = None, False
     try:
         cfg = warp.open_tab(project.path, _run_command(t.id), title=project.name)
@@ -128,8 +129,8 @@ def _exec(ticket: Ticket) -> NoReturn:
     try:
         os.execvp(argv[0], argv)
     except OSError as e:
-        tickets.update(ticket.id, status="failed", error=f"Не вдалося запустити claude: {e}")
-        print(f"cdp: не вдалося запустити claude: {e}", file=sys.stderr)
+        tickets.update(ticket.id, status="failed", error=_("Не вдалося запустити claude: {error}", error=e))
+        print("cdp: " + _("не вдалося запустити claude: {error}", error=e), file=sys.stderr)
         raise SystemExit(127)
     raise SystemExit(0)  # лише якщо execvp підмінено в тестах
 
@@ -138,8 +139,8 @@ def exec_here(project: Project, answers: Answers, *, permission_mode: str | None
     t = _ticket(project, answers, "here", permission_mode)
     tickets.claim(t.id)
     if shutil.which("claude") is None:
-        tickets.update(t.id, status="failed", error=NO_CLAUDE)
-        print(f"cdp: {NO_CLAUDE}", file=sys.stderr)
+        tickets.update(t.id, status="failed", error=_(NO_CLAUDE))
+        print(f"cdp: {_(NO_CLAUDE)}", file=sys.stderr)
         raise SystemExit(127)
     _exec(tickets.update(t.id, status="started"))
 
@@ -149,17 +150,17 @@ def run_ticket(tid: str) -> NoReturn:
     try:
         t = tickets.get(tid)
     except (OSError, ValueError, TypeError):
-        print("cdp: квиток запуску не знайдено — можливо, його вже прибрано.", file=sys.stderr)
+        print("cdp: " + _("квиток запуску не знайдено — можливо, його вже прибрано."), file=sys.stderr)
         raise SystemExit(1)
     if not tickets.claim(tid):
-        print("cdp: цей запуск уже оброблено (можливо, сесію запущено у фоні).", file=sys.stderr)
+        print("cdp: " + _("цей запуск уже оброблено (можливо, сесію запущено у фоні)."), file=sys.stderr)
         raise SystemExit(1)
     if shutil.which("claude") is None:
-        tickets.update(tid, status="failed", error=NO_CLAUDE)
-        print(f"cdp: {NO_CLAUDE}", file=sys.stderr)
+        tickets.update(tid, status="failed", error=_(NO_CLAUDE))
+        print(f"cdp: {_(NO_CLAUDE)}", file=sys.stderr)
         raise SystemExit(127)
     if not Path(t.project).is_dir():
-        tickets.update(tid, status="failed", error=f"Теки немає: {t.project}")
-        print(f"cdp: теки немає: {t.project}", file=sys.stderr)
+        tickets.update(tid, status="failed", error=_("Теки немає: {path}", path=t.project))
+        print("cdp: " + _("теки немає: {path}", path=t.project), file=sys.stderr)
         raise SystemExit(1)
     _exec(tickets.update(tid, status="started"))

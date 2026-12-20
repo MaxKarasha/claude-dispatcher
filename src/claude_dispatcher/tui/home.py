@@ -12,31 +12,21 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Static
 
 from .. import catalog, registry, tickets
+from ..i18n import N_, _, plural
 from .projects import keys_line, short_path
 from .survey import ACCENT, PromptScreen
 
 # (клавіша, назва, підказка, команда напряму, дія)
 ITEMS = [
-    ("1", "Проєкти", "картки, пошук, запуск тут або в новій вкладці Warp", "cdp p", "projects"),
-    ("2", "Живі сесії", "що зараз працює; фонову — у вкладку, будь-яку — закрити", "cdp sessions", "sessions"),
-    ("3", "Диспетчер для телефона", "одна постійна сесія з кнопками, ≈450 МБ", "cdp dispatcher", "dispatcher"),
-    ("4", "Новий проєкт", "додати теку в каталог, зокрема «на майбутнє»", "cdp add <шлях>", "add"),
-    ("5", "Архів", "сховані проєкти; Enter — повернути", "cdp list --archived", "archive"),
-    ("6", "Редагувати каталог", "projects.toml у редакторі: назви, архів, режими", "cdp edit", "edit"),
-    ("7", "Запуски сьогодні", "що запускалось, звідки й чи вдалося", "cdp status", "status"),
-    ("8", "Процеси", "сервери й скрипти від сесій; зупинити забуте", "cdp procs", "procs"),
+    ("1", N_("Проєкти"), N_("картки, пошук, запуск тут або в новій вкладці Warp"), "cdp p", "projects"),
+    ("2", N_("Живі сесії"), N_("що зараз працює; фонову — у вкладку, будь-яку — закрити"), "cdp sessions", "sessions"),
+    ("3", N_("Диспетчер для телефона"), N_("одна постійна сесія з кнопками, ≈450 МБ"), "cdp dispatcher", "dispatcher"),
+    ("4", N_("Новий проєкт"), N_("додати теку в каталог, зокрема «на майбутнє»"), N_("cdp add <шлях>"), "add"),
+    ("5", N_("Архів"), N_("сховані проєкти; Enter — повернути"), "cdp list --archived", "archive"),
+    ("6", N_("Редагувати каталог"), N_("projects.toml у редакторі: назви, архів, режими"), "cdp edit", "edit"),
+    ("7", N_("Запуски сьогодні"), N_("що запускалось, звідки й чи вдалося"), "cdp status", "status"),
+    ("8", N_("Процеси"), N_("сервери й скрипти від сесій; зупинити забуте"), "cdp procs", "procs"),
 ]
-
-
-def plural(n: int, forms: tuple[str, str, str]) -> str:
-    """Українська множина: 1 проєкт, 2 проєкти, 5 проєктів."""
-    if n % 10 == 1 and n % 100 != 11:
-        w = forms[0]
-    elif 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
-        w = forms[1]
-    else:
-        w = forms[2]
-    return f"{n} {w}"
 
 
 class MenuItem(Static):
@@ -74,17 +64,18 @@ class HomeScreen(Screen):
     def compose(self) -> ComposeResult:
         head = Text()
         head.append(" cdp ", style=f"bold black on {ACCENT}")
-        head.append("  Диспетчер сесій Claude Code", style="bold")
+        head.append("  " + _("Диспетчер сесій Claude Code"), style="bold")
         yield Static(head, id="header")
-        yield Static(Text("рахую…", style="#8a8f98"), id="home-summary")
+        yield Static(Text(_("рахую…"), style="#8a8f98"), id="home-summary")
         with Vertical(id="menu"):
             for k, title, hint, cmd, action in ITEMS:
                 if action == "dispatcher" and getattr(self.app, "dispatcher_mode", False):
-                    title, hint, cmd = "Зупинити диспетчер", "закрити меню й зупинити сервер у цій вкладці", ""
-                yield MenuItem(k, title, hint, cmd)
-        yield Static(Text("Порада: `cdp <частина назви>` — одразу до проєкту, `cdp --help` — усі команди.",
+                    title, hint, cmd = N_("Зупинити диспетчер"), N_("закрити меню й зупинити сервер у цій вкладці"), ""
+                yield MenuItem(k, _(title), _(hint), _(cmd) if cmd else cmd)
+        yield Static(Text(_("Порада: `cdp <частина назви>` — одразу до проєкту, `cdp --help` — усі команди."),
                           style="italic #8a8f98"), id="home-tip")
-        yield Static(keys_line([("↑↓", "вибір"), ("Enter", "відкрити"), ("1–8", "одразу"), ("q", "вийти")]), id="footer")
+        yield Static(keys_line([("↑↓", _("вибір")), ("Enter", _("відкрити")), ("1–8", _("одразу")), ("q", _("вийти"))]),
+                     id="footer")
 
     def on_mount(self) -> None:
         self._paint()
@@ -104,19 +95,20 @@ class HomeScreen(Screen):
         try:
             ss = sessions.list_live()
             bg = sum(s.kind == "background" for s in ss)
-            parts.append(plural(len(ss), ("жива сесія", "живі сесії", "живих сесій")) + (f" ({bg} у фоні)" if bg else ""))
+            parts.append(plural(len(ss), ("жива сесія", "живі сесії", "живих сесій"))
+                         + (" (" + _("{n} у фоні", n=bg) + ")" if bg else ""))
         except Exception:
-            parts.append("сесії недоступні")
+            parts.append(_("сесії недоступні"))
         try:
             orphaned = sum(g.orphaned for g in procs.scan(sessions=ss or []))
             if orphaned:
-                parts.append("⚠ " + plural(orphaned, ("процес", "процеси", "процесів")) + " без сесії → 8")
+                parts.append("⚠ " + plural(orphaned, ("процес", "процеси", "процесів")) + " " + _("без сесії → 8"))
         except Exception:
             pass
         if getattr(self.app, "dispatcher_mode", False):
-            parts.append("● диспетчер працює у цій вкладці")
+            parts.append("● " + _("диспетчер працює у цій вкладці"))
         else:
-            parts.append("диспетчер працює" if sessions.dispatcher_running() else "диспетчер не запущено")
+            parts.append(_("диспетчер працює") if sessions.dispatcher_running() else _("диспетчер не запущено"))
         self.app.call_from_thread(self.query_one("#home-summary", Static).update, Text(" · ".join(parts), style="#8a8f98"))
 
     def _paint(self) -> None:
@@ -155,10 +147,10 @@ class HomeScreen(Screen):
                 except ValueError as err:
                     app.notify(str(err), severity="warning")
                     return
-                app.notify(f"✔ Додано: {e.name}")
+                app.notify("✔ " + _("Додано: {name}", name=e.name))
                 app.action_open_projects()
 
-            app.push_screen(PromptScreen("Новий проєкт: шлях до теки (можна такої, якої ще немає)",
+            app.push_screen(PromptScreen(_("Новий проєкт: шлях до теки (можна такої, якої ще немає)"),
                                          placeholder="~/code/new-idea"), done)
 
     def action_quit(self) -> None:
@@ -174,11 +166,11 @@ class _TableScreen(Screen):
     def compose(self) -> ComposeResult:
         head = Text()
         head.append(" cdp ", style=f"bold black on {ACCENT}")
-        head.append(f"  {self.TITLE_TEXT}", style="bold")
+        head.append(f"  {_(self.TITLE_TEXT)}", style="bold")
         yield Static(head, id="header")
         yield DataTable(id="table", cursor_type="row")
         yield Static(id="hint")
-        yield Static(keys_line(self.KEYS), id="footer")
+        yield Static(keys_line([(k, _(label)) for k, label in self.KEYS]), id="footer")
 
     def on_mount(self) -> None:
         self.load()
@@ -192,41 +184,43 @@ class _TableScreen(Screen):
 
 
 class ArchiveScreen(_TableScreen):
-    TITLE_TEXT = "Архів проєктів"
-    KEYS = [("↑↓", "вибір"), ("Enter", "повернути з архіву"), ("Esc", "назад")]
+    TITLE_TEXT = N_("Архів проєктів")
+    KEYS = [("↑↓", N_("вибір")), ("Enter", N_("повернути з архіву")), ("Esc", N_("назад"))]
 
     def load(self) -> None:
         table = self.query_one(DataTable)
         table.clear(columns=True)
-        table.add_columns("Проєкт", "Шлях")
+        table.add_columns(_("Проєкт"), _("Шлях"))
         self.items = registry.load(archived=True)
         for p in self.items:
             table.add_row(Text(p.name, style="bold white"), Text(short_path(p.path), style="#8a8f98"))
-        self.hint("Архів порожній. Сховати проєкт: клавіша a на картці." if not self.items else
-                  "Архівні проєкти не показуються в картках, але памʼятаються.")
+        self.hint(_("Архів порожній. Сховати проєкт: клавіша a на картці.") if not self.items else
+                  _("Архівні проєкти не показуються в картках, але памʼятаються."))
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
         if not self.items:
             return
         p = self.items[min(event.cursor_row, len(self.items) - 1)]
         catalog.update(p.path, archived=False)
-        self.app.notify(f"✔ «{p.name}» повернуто з архіву")
+        self.app.notify("✔ " + _("«{name}» повернуто з архіву", name=p.name))
         self.load()
 
 
 class StatusScreen(_TableScreen):
-    TITLE_TEXT = "Запуски сьогодні"
-    KEYS = [("↑↓", "вибір"), ("Esc", "назад")]
-    LABELS = {"started": "✔ запущено", "in-background": "◐ у фоні", "attached": "✔ у вкладці",
-              "failed": "✖ не вдалося", "created": "… запускається"}
+    TITLE_TEXT = N_("Запуски сьогодні")
+    KEYS = [("↑↓", N_("вибір")), ("Esc", N_("назад"))]
+    LABELS = {"started": N_("✔ запущено"), "in-background": N_("◐ у фоні"), "attached": N_("✔ у вкладці"),
+              "failed": N_("✖ не вдалося"), "created": N_("… запускається")}
 
     def load(self) -> None:
         table = self.query_one(DataTable)
         table.clear(columns=True)
-        table.add_columns("Час", "Проєкт", "Де", "Звідки", "Стан", "Причина")
+        table.add_columns(_("Час"), _("Проєкт"), _("Де"), _("Звідки"), _("Стан"), _("Причина"))
         ts = tickets.list_recent(days=1)
         for t in ts:
             table.add_row(t.created_at[11:16], Text(t.name, style="bold white"), t.where,
-                          "телефон" if t.origin == "dispatcher" else "термінал",
-                          self.LABELS.get(t.status, t.status), Text(t.error or "", style="#8a8f98"))
-        self.hint("Сьогодні запусків через cdp не було." if not ts else f"{plural(len(ts), ('запуск', 'запуски', 'запусків'))} за добу.")
+                          _("телефон") if t.origin == "dispatcher" else _("термінал"),
+                          _(self.LABELS[t.status]) if t.status in self.LABELS else t.status,
+                          Text(t.error or "", style="#8a8f98"))
+        self.hint(_("Сьогодні запусків через cdp не було.") if not ts else
+                  _("{n} за добу.", n=plural(len(ts), ("запуск", "запуски", "запусків"))))

@@ -8,6 +8,7 @@ import sys
 from dataclasses import replace
 
 from . import config, registry, tickets
+from .i18n import _, plural
 
 
 def _project_json(p) -> dict:
@@ -34,15 +35,15 @@ def _resolve(query: str, as_json: bool, archived: bool = False):
 
 def _ago(dt) -> str:
     if dt is None:
-        return "ще не запускався"
+        return _("ще не запускався")
     from datetime import datetime
     sec = (datetime.now() - dt).total_seconds()
     if sec < 3600:
-        return f"{max(1, int(sec // 60))} хв тому"
+        return _("{m} хв тому", m=max(1, int(sec // 60)))
     if sec < 86400:
-        return f"{int(sec // 3600)} год тому"
+        return _("{h} год тому", h=int(sec // 3600))
     days = int(sec // 86400)
-    return "учора" if days == 1 else f"{days} дн. тому"
+    return _("учора") if days == 1 else _("{d} дн. тому", d=days)
 
 
 def cmd_list(a) -> int:
@@ -54,11 +55,11 @@ def cmd_list(a) -> int:
                            "pinned": p.pinned, "exists": p.exists} for p in ps], ensure_ascii=False))
         return 0
     if not ps:
-        print("Архів порожній." if a.archived else "Проєктів немає. Запусти claude у потрібній теці або додай: cdp add <шлях>")
+        print(_("Архів порожній.") if a.archived else _("Проєктів немає. Запусти claude у потрібній теці або додай: cdp add <шлях>"))
     for i, p in enumerate(ps, 1):
         star = "★ " if p.pinned else ""
         branch = f"  ⎇ {p.branch}" if p.branch else ""
-        print(f"{i:>2}  {star}{names[p.path]}{branch}  · {_ago(p.last_used)}" + ("" if p.exists else "  (ще не створено)"))
+        print(f"{i:>2}  {star}{names[p.path]}{branch}  · {_ago(p.last_used)}" + ("" if p.exists else "  (" + _("ще не створено") + ")"))
     return 0
 
 
@@ -70,7 +71,7 @@ def cmd_add(a) -> int:
     except ValueError as err:
         print(str(err), file=sys.stderr)
         return 1
-    print(f"✔ Додано: {e.name}  {e.path}")
+    print("✔ " + _("Додано: {name}  {path}", name=e.name, path=e.path))
     return 0
 
 
@@ -131,9 +132,10 @@ def cmd_summary(a) -> int:
     if a.json:
         print(json.dumps(data, ensure_ascii=False))
         return 0
-    print(f"Проєктів: {data['projects']} · сесій: {n_s if n_s is not None else '—'} (у фоні {n_bg or 0}) · "
-          f"диспетчер: {'працює' if data['dispatcher'] else 'не запущено'}"
-          + (f" · ⚠ процесів без сесії: {orphaned} (cdp procs)" if orphaned else ""))
+    print(_("Проєктів: {projects} · сесій: {sessions} (у фоні {background}) · диспетчер: {dispatcher}",
+            projects=data["projects"], sessions=n_s if n_s is not None else "—", background=n_bg or 0,
+            dispatcher=_("працює") if data["dispatcher"] else _("не запущено"))
+          + (" · ⚠ " + _("процесів без сесії: {n} (cdp procs)", n=orphaned) if orphaned else ""))
     for i, r in enumerate(data["recent"], 1):
         print(f"{i}  {r['name']}" + (f"  ⎇ {r['branch']}" if r["branch"] else ""))
     return 0
@@ -163,9 +165,10 @@ def cmd_start(a) -> int:
     t = launch.start(p, ans, permission_mode=cfg.permission_mode)
     data = {"status": t.status, "ticket": t.id, "project": t.name, "path": t.project,
             "bg_session_id": t.bg_session_id, "error": t.error}
-    msg = {"started": f"✔ {t.name}: відкрито вкладку Warp",
-           "in-background": f"◐ {t.name}: запущено у фоні ({t.bg_session_id}). Відкрити у вкладці: cdp sessions",
-           }.get(t.status, f"✖ {t.name}: не вдалося — {t.error}")
+    msg = {"started": "✔ " + _("{name}: відкрито вкладку Warp", name=t.name),
+           "in-background": "◐ " + _("{name}: запущено у фоні ({id}). Відкрити у вкладці: cdp sessions",
+                                     name=t.name, id=t.bg_session_id),
+           }.get(t.status, "✖ " + _("{name}: не вдалося — {error}", name=t.name, error=t.error))
     _emit(data, a.json, msg)
     return 0 if t.status in ("started", "in-background") else 1
 
@@ -183,7 +186,7 @@ def cmd_status(a) -> int:
         print(json.dumps([t.__dict__ for t in ts], ensure_ascii=False))
         return 0
     if not ts:
-        print("Сьогодні запусків не було.")
+        print(_("Сьогодні запусків не було."))
     for t in ts:
         print(f"{t.created_at[11:16]}  {t.name:<24} {t.where:<10} {t.status}" + (f" — {t.error}" if t.error else ""))
     return 0
@@ -205,12 +208,12 @@ def cmd_sessions(a) -> int:
 
         return run(start_screen="sessions")
     if not ss:
-        print("Живих сесій Claude немає.")
+        print(_("Живих сесій Claude немає."))
     for s in ss:
-        where = "● фон" if s.kind == "background" else "▣ вкладка"
-        mem = f"{s.rss_mb:.0f} МБ" if s.rss_mb else "—"
+        where = "● " + _("фон") if s.kind == "background" else "▣ " + _("вкладка")
+        mem = _("{mb:.0f} МБ", mb=s.rss_mb) if s.rss_mb else "—"
         print(f"{s.short_id}  {(s.project or s.name)[:24]:<24} {where:<10} {s.status:<7} {s.started_at:%d.%m %H:%M}  {mem:>7}"
-              + ("  з телефона" if s.from_phone else ""))
+              + ("  " + _("з телефона") if s.from_phone else ""))
     return 0
 
 
@@ -225,7 +228,7 @@ def cmd_open(a) -> int:
     except (LookupError, ValueError, OSError, subprocess.SubprocessError, sessions.SessionsUnavailable) as e:
         print(str(e), file=sys.stderr)
         return 1
-    print(f"✔ {s.project or s.name}: відкрито у вкладці Warp")
+    print("✔ " + _("{name}: відкрито у вкладці Warp", name=s.project or s.name))
     return 0
 
 
@@ -245,7 +248,7 @@ def cmd_stop(a) -> int:
         return 1
     name = s.project or s.name
     _emit({"status": "stopped", "id": s.short_id, "name": name}, a.json,
-          f"✔ {name}: сесію закрито, розмова збережена")
+          "✔ " + _("{name}: сесію закрито, розмова збережена", name=name))
     return 0
 
 
@@ -260,7 +263,8 @@ def cmd_procs(a) -> int:
             _emit({"status": "failed", "error": str(e)}, a.json, str(e))
             return 1
         _emit({"status": "stopped", "pid": g.pid, "label": g.label, "count": n}, a.json,
-              f"✔ Зупинено «{g.label[:60]}» (PID {g.pid})" + (f" і {n - 1} дочірніх" if n > 1 else ""))
+              "✔ " + _("Зупинено «{label}» (PID {pid})", label=g.label[:60], pid=g.pid)
+              + (" " + _("і {children}", children=plural(n - 1, ("дочірній", "дочірні", "дочірніх"))) if n > 1 else ""))
         return 0
     gs = procs.scan()
     if a.json:
@@ -271,12 +275,13 @@ def cmd_procs(a) -> int:
 
         return run(start_screen="procs")
     if not gs:
-        print("Жодна сесія Claude зараз нічого не тримає запущеним.")
+        print(_("Жодна сесія Claude зараз нічого не тримає запущеним."))
     for g in gs:
-        who = procs.STATE_TEXT.get(g.state, g.state) + (f" «{g.session.name}»" if g.session else "")
+        who = procs.state_text(g.state) + (" " + _("«{name}»", name=g.session.name) if g.session else "")
         ports = " ".join(f":{p}" for p in g.ports)
+        mem = _("{mb:>5.0f} МБ", mb=g.rss_mb)
         print(f"{g.pid:>6}  {g.what[:30]:<30}  {g.label[:36]:<36}  {g.where[:26]:<26}  {procs.age_text(g.age_s):>11}  "
-              f"{g.rss_mb:>5.0f} МБ  {ports:<12} {who}")
+              f"{mem}  {ports:<12} {who}")
     return 0
 
 
@@ -289,48 +294,48 @@ def cmd_dispatcher(a) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="cdp", description="Диспетчер сесій Claude Code для macOS і Warp.")
-    sub = p.add_subparsers(dest="command", metavar="команда")
+    p = argparse.ArgumentParser(prog="cdp", description=_("Диспетчер сесій Claude Code для macOS і Warp."))
+    sub = p.add_subparsers(dest="command", metavar=_("команда"))
 
-    s = sub.add_parser("list", help="список проєктів")
+    s = sub.add_parser("list", help=_("список проєктів"))
     s.add_argument("--json", action="store_true")
-    s.add_argument("--archived", action="store_true", help="лише архівні")
+    s.add_argument("--archived", action="store_true", help=_("лише архівні"))
     s.set_defaults(func=cmd_list)
 
-    s = sub.add_parser("add", help="додати проєкт у каталог (зокрема «на майбутнє»)")
+    s = sub.add_parser("add", help=_("додати проєкт у каталог (зокрема «на майбутнє»)"))
     s.add_argument("path")
     s.add_argument("--name")
     s.set_defaults(func=cmd_add)
 
-    s = sub.add_parser("rename", help="перейменувати проєкт")
+    s = sub.add_parser("rename", help=_("перейменувати проєкт"))
     s.add_argument("project")
     s.add_argument("name")
     s.set_defaults(func=cmd_rename)
 
-    for name, help_, fn in (("archive", "сховати проєкт в архів", cmd_archive),
-                            ("unarchive", "повернути проєкт з архіву", cmd_unarchive)):
+    for name, help_, fn in (("archive", _("сховати проєкт в архів"), cmd_archive),
+                            ("unarchive", _("повернути проєкт з архіву"), cmd_unarchive)):
         s = sub.add_parser(name, help=help_)
         s.add_argument("project")
         s.set_defaults(func=fn)
 
-    sub.add_parser("edit", help="відкрити projects.toml у редакторі").set_defaults(func=cmd_edit)
+    sub.add_parser("edit", help=_("відкрити projects.toml у редакторі")).set_defaults(func=cmd_edit)
 
-    sub.add_parser("p", help="картки проєктів (те саме, що екран «Проєкти»)").set_defaults(func=None)
+    sub.add_parser("p", help=_("картки проєктів (те саме, що екран «Проєкти»)")).set_defaults(func=None)
     sub.add_parser("projects", help=argparse.SUPPRESS).set_defaults(func=None)
 
-    s = sub.add_parser("summary", help="коротко: скільки проєктів і сесій, останні проєкти")
+    s = sub.add_parser("summary", help=_("коротко: скільки проєктів і сесій, останні проєкти"))
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_summary)
 
-    s = sub.add_parser("start", help="запустити проєкт без опитувальника")
-    s.add_argument("project", help="назва, частина назви або шлях")
+    s = sub.add_parser("start", help=_("запустити проєкт без опитувальника"))
+    s.add_argument("project", help=_("назва, частина назви або шлях"))
     w = s.add_mutually_exclusive_group()
-    w.add_argument("--here", dest="where", action="store_const", const="here", help="у цьому вікні")
-    w.add_argument("--tab", dest="where", action="store_const", const="tab", help="у новій вкладці Warp")
+    w.add_argument("--here", dest="where", action="store_const", const="here", help=_("у цьому вікні"))
+    w.add_argument("--tab", dest="where", action="store_const", const="tab", help=_("у новій вкладці Warp"))
     r = s.add_mutually_exclusive_group()
-    r.add_argument("--rc", dest="rc", action="store_const", const=True, help="з Remote Control")
-    r.add_argument("--local", dest="rc", action="store_const", const=False, help="без Remote Control")
-    s.add_argument("--continue", dest="cont", action="store_true", help="продовжити останню сесію")
+    r.add_argument("--rc", dest="rc", action="store_const", const=True, help=_("з Remote Control"))
+    r.add_argument("--local", dest="rc", action="store_const", const=False, help=_("без Remote Control"))
+    s.add_argument("--continue", dest="cont", action="store_true", help=_("продовжити останню сесію"))
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_start, where=None, rc=None)
 
@@ -341,34 +346,34 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("ticket")
     s.set_defaults(func=cmd_run)
 
-    s = sub.add_parser("status", help="квитки запуску за сьогодні")
+    s = sub.add_parser("status", help=_("квитки запуску за сьогодні"))
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_status)
 
-    s = sub.add_parser("sessions", help="живі сесії Claude")
+    s = sub.add_parser("sessions", help=_("живі сесії Claude"))
     s.add_argument("--json", action="store_true")
-    s.add_argument("--plain", action="store_true", help="простий текст без TUI")
+    s.add_argument("--plain", action="store_true", help=_("простий текст без TUI"))
     s.set_defaults(func=cmd_sessions)
 
-    s = sub.add_parser("open", help="відкрити фонову сесію у вкладці Warp")
-    s.add_argument("session", help="id або назва сесії")
+    s = sub.add_parser("open", help=_("відкрити фонову сесію у вкладці Warp"))
+    s.add_argument("session", help=_("id або назва сесії"))
     s.set_defaults(func=cmd_open)
 
-    s = sub.add_parser("stop", help="закрити сесію (фонову чи у вкладці); розмова зберігається")
-    s.add_argument("session", help="id або назва сесії")
+    s = sub.add_parser("stop", help=_("закрити сесію (фонову чи у вкладці); розмова зберігається"))
+    s.add_argument("session", help=_("id або назва сесії"))
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_stop)
 
-    s = sub.add_parser("procs", help="процеси від сесій Claude: сервери, скрипти; зупинити забуте")
+    s = sub.add_parser("procs", help=_("процеси від сесій Claude: сервери, скрипти; зупинити забуте"))
     s.add_argument("--json", action="store_true")
-    s.add_argument("--plain", action="store_true", help="простий текст без TUI")
-    s.add_argument("--stop", metavar="PID|порт|назва", help="зупинити процес разом із дочірніми")
+    s.add_argument("--plain", action="store_true", help=_("простий текст без TUI"))
+    s.add_argument("--stop", metavar=_("PID|порт|назва"), help=_("зупинити процес разом із дочірніми"))
     s.set_defaults(func=cmd_procs)
 
-    s = sub.add_parser("dispatcher", help="запустити диспетчер (сервер Remote Control)")
-    s.add_argument("--reset-hub", action="store_true", help="перезаписати CLAUDE.md і settings.json хабу шаблонами")
-    s.add_argument("--light", action="store_true", help="без постійної сесії: ≈150 МБ, сесію відкриваєш сам")
-    s.add_argument("--no-menu", action="store_true", help="без меню: вкладка повністю віддається серверу")
+    s = sub.add_parser("dispatcher", help=_("запустити диспетчер (сервер Remote Control)"))
+    s.add_argument("--reset-hub", action="store_true", help=_("перезаписати CLAUDE.md і settings.json хабу шаблонами"))
+    s.add_argument("--light", action="store_true", help=_("без постійної сесії: ≈150 МБ, сесію відкриваєш сам"))
+    s.add_argument("--no-menu", action="store_true", help=_("без меню: вкладка повністю віддається серверу"))
     s.set_defaults(func=cmd_dispatcher)
     return p
 

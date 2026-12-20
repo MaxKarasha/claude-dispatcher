@@ -18,9 +18,10 @@ import tomlkit.items
 
 from . import history
 from .history import norm
+from .i18n import N_, _
 from .paths import config_dir
 
-HEADER = (
+HEADER = N_(
     "Каталог проєктів cdp. Редагуй вільно: назва, шлях, pinned, archived,\n"
     "permission_mode, note. Нові теки з історії Claude дописуються в кінець."
 )
@@ -58,7 +59,7 @@ def _read_doc() -> tomlkit.TOMLDocument | None:
     try:
         return tomlkit.parse(f.read_text(encoding="utf-8"))
     except (tomlkit.exceptions.TOMLKitError, UnicodeDecodeError) as e:
-        raise CatalogError(f"{f}: {e}. Виправ файл (cdp edit) і спробуй ще раз.") from e
+        raise CatalogError(_("{file}: {error}. Виправ файл (cdp edit) і спробуй ще раз.", file=f, error=e)) from e
 
 
 def _write_doc(doc: tomlkit.TOMLDocument) -> None:
@@ -74,7 +75,8 @@ def _projects(doc: tomlkit.TOMLDocument):
     if "project" not in doc:
         doc.append("project", tomlkit.aot())
     if not isinstance(doc["project"], tomlkit.items.AoT):
-        raise CatalogError(f"{catalog_path()}: «project» має бути масивом таблиць [[project]]. Виправ файл (cdp edit).")
+        raise CatalogError(_("{file}: «project» має бути масивом таблиць [[project]]. Виправ файл (cdp edit).",
+                              file=catalog_path()))
     return doc["project"]
 
 
@@ -103,7 +105,7 @@ def _entry(t) -> Entry | None:
 
 def _new_doc() -> tomlkit.TOMLDocument:
     doc = tomlkit.document()
-    for line in HEADER.splitlines():
+    for line in _(HEADER).splitlines():
         doc.add(tomlkit.comment(line))
     doc.add(tomlkit.nl())
     return doc
@@ -149,7 +151,7 @@ def add(path: Path, name: str | None = None) -> Entry:
     p = norm(path)
     doc = _read_doc() or _new_doc()
     if any((e := _entry(t)) and e.path == p for t in _items(doc)):
-        raise ValueError(f"Проєкт уже є в каталозі: {_display(p)}")
+        raise ValueError(_("Проєкт уже є в каталозі: {path}", path=_display(p)))
     e = _append(doc, p, name or p.name)
     _write_doc(doc)
     return e
@@ -159,7 +161,7 @@ def update(path: Path, **fields) -> Entry:
     """Змінює поля запису (name, pinned, archived, permission_mode, note)."""
     bad = set(fields) - set(FIELDS)
     if bad:
-        raise TypeError(f"Невідомі поля: {', '.join(sorted(bad))}")
+        raise TypeError(_("Невідомі поля: {fields}", fields=", ".join(sorted(bad))))
     p = norm(path)
     doc = _read_doc()
     if doc is None:

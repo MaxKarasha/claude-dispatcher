@@ -14,6 +14,7 @@ from textual.screen import Screen
 from textual.widgets import Input, Static
 
 from .. import catalog, config, registry
+from ..i18n import _
 from ..registry import Project
 from .survey import ACCENT, ConfirmScreen, PromptScreen, SurveyScreen
 
@@ -22,16 +23,16 @@ CARD_WIDTH = 34
 
 def ago(dt: datetime | None) -> str:
     if dt is None:
-        return "ще не запускався"
+        return _("ще не запускався")
     sec = (datetime.now() - dt).total_seconds()
     if sec < 3600:
-        return f"{max(1, int(sec // 60))} хв тому"
+        return _("{m} хв тому", m=max(1, int(sec // 60)))
     if sec < 86400:
-        return f"{int(sec // 3600)} год тому"
+        return _("{h} год тому", h=int(sec // 3600))
     days = int(sec // 86400)
     if days == 1:
-        return "учора"
-    return f"{days} дн. тому" if days < 30 else dt.strftime("%d.%m.%Y")
+        return _("учора")
+    return _("{d} дн. тому", d=days) if days < 30 else dt.strftime("%d.%m.%Y")
 
 
 def short_path(p: Path, limit: int | None = None) -> str:
@@ -67,11 +68,11 @@ class Card(Static):
         width = max(10, self.size.width - 4) if self.size.width else 30
         path = Text(short_path(p.path, limit=width), style="#8a8f98", no_wrap=True, overflow="ellipsis")
         if not p.exists:
-            repo = Text("ще не створено", style=f"italic {ACCENT}", no_wrap=True)
+            repo = Text(_("ще не створено"), style=f"italic {ACCENT}", no_wrap=True)
         elif p.repo:
             repo = Text(p.repo, style="cyan", no_wrap=True, overflow="ellipsis")
         else:
-            repo = Text("без git", style="italic #8a8f98", no_wrap=True)
+            repo = Text(_("без git"), style="italic #8a8f98", no_wrap=True)
         last = Text(no_wrap=True, overflow="ellipsis")
         if p.branch:
             last.append(f"⎇ {p.branch}", style="green")
@@ -116,16 +117,17 @@ class ProjectsScreen(Screen):
     def compose(self) -> ComposeResult:
         head = Text()
         head.append(" cdp ", style=f"bold black on {ACCENT}")
-        head.append("  Проєкти Claude", style="bold")
+        head.append("  " + _("Проєкти Claude"), style="bold")
         yield Static(head, id="header")
-        search = Input(placeholder="пошук: назва, шлях, репозиторій…", id="search")
+        search = Input(placeholder=_("пошук: назва, шлях, репозиторій…"), id="search")
         search.can_focus = False
         yield search
         with VerticalScroll(id="cards", can_focus=False):
             yield Grid(id="grid")
         yield Static(id="empty")
-        yield Static(keys_line([("←↑↓→", "вибір"), ("Enter", "старт"), ("/", "пошук"), ("Tab", "сесії"),
-                                ("p", "закріпити"), ("r", "назва"), ("a", "архів"), ("n", "новий"), ("q", "вийти")]),
+        yield Static(keys_line([("←↑↓→", _("вибір")), ("Enter", _("старт")), ("/", _("пошук")), ("Tab", _("сесії")),
+                                ("p", _("закріпити")), ("r", _("назва")), ("a", _("архів")), ("n", _("новий")),
+                                ("q", _("вийти"))]),
                      id="footer")
 
     def on_mount(self) -> None:
@@ -173,9 +175,9 @@ class ProjectsScreen(Screen):
         if items:
             empty.remove_class("visible")
         else:
-            msg = ("Нічого не знайдено." if self.query_text else
-                   "Проєктів ще немає.\nЗапусти claude у потрібній теці або додай проєкт: cdp add <шлях> (або n тут).\n"
-                   "Каталог — ~/.config/cdp/projects.toml, поведінка — ~/.config/cdp/config.toml.")
+            msg = (_("Нічого не знайдено.") if self.query_text else
+                   _("Проєктів ще немає.\nЗапусти claude у потрібній теці або додай проєкт: cdp add <шлях> (або n тут).\n"
+                     "Каталог — ~/.config/cdp/projects.toml, поведінка — ~/.config/cdp/config.toml."))
             empty.update(msg)
             empty.add_class("visible")
         self.call_after_refresh(self._highlight)
@@ -259,7 +261,7 @@ class ProjectsScreen(Screen):
                 catalog.update(p.path, name=name)
                 self.reload(keep=p.path)
 
-        self.app.push_screen(PromptScreen(f"Нова назва для «{p.name}»", placeholder=p.name), done)
+        self.app.push_screen(PromptScreen(_("Нова назва для «{name}»", name=p.name), placeholder=p.name), done)
 
     def action_archive(self) -> None:
         p = self.current()
@@ -271,7 +273,7 @@ class ProjectsScreen(Screen):
                 catalog.update(p.path, archived=True)
                 self.reload()
 
-        self.app.push_screen(ConfirmScreen(f"Сховати «{p.name}» в архів?\nПовернути: cdp unarchive \"{p.name}\""), done)
+        self.app.push_screen(ConfirmScreen(_("Сховати «{name}» в архів?\nПовернути: cdp unarchive \"{name}\"", name=p.name)), done)
 
     def action_new(self) -> None:
         def done(path: str | None) -> None:
@@ -284,7 +286,8 @@ class ProjectsScreen(Screen):
                 return
             self.reload(keep=e.path)
 
-        self.app.push_screen(PromptScreen("Новий проєкт: шлях до теки (можна такої, якої ще немає)", placeholder="~/code/new-idea"), done)
+        self.app.push_screen(PromptScreen(_("Новий проєкт: шлях до теки (можна такої, якої ще немає)"),
+                                          placeholder="~/code/new-idea"), done)
 
     def action_sessions(self) -> None:
         self.app.action_show_sessions()
@@ -313,7 +316,7 @@ class ProjectsScreen(Screen):
                     p.path.mkdir(parents=True, exist_ok=True)
                     self.app.finish(p.path, ans)
 
-            self.app.push_screen(ConfirmScreen(f"Теки ще немає:\n{short_path(p.path)}\nСтворити її?"), mk)
+            self.app.push_screen(ConfirmScreen(_("Теки ще немає:\n{path}\nСтворити її?", path=short_path(p.path))), mk)
 
         ask = [q for q in cfg.ask if not (q == "where" and getattr(self.app, "dispatcher_mode", False))]
         self.app.push_screen(SurveyScreen(self.names[p.path], subtitle, answers, ask), surveyed)

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import tomlkit
 
+from .i18n import _
+
 STALE_SECONDS = 120
 
 # Після команди: якщо Claude завершився штатно (/exit — 0, Ctrl+C — 130, `cdp stop` — 143),
@@ -39,7 +41,7 @@ def open_tab(cwd: Path, argv: list[str], title: str) -> Path:
     _cleanup_stale(d)
     name = f"cdp-{secrets.token_hex(4)}"
     doc = tomlkit.document()
-    doc.add(tomlkit.comment("Тимчасовий конфіг cdp, видаляється автоматично."))
+    doc.add(tomlkit.comment(_("Тимчасовий конфіг cdp, видаляється автоматично.")))
     doc["name"] = name
     doc["title"] = title
     pane = tomlkit.table()

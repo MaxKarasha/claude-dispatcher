@@ -12,15 +12,16 @@ from textual.screen import ModalScreen
 from textual.widgets import Input, Static
 
 from ..config import Answers
+from ..i18n import N_, _
 
 ACCENT = "#d97757"
 
 OPTIONS = {
-    "session": [("new", "нова"), ("continue", "продовжити останню")],
-    "remote_control": [(True, "з Remote Control"), (False, "лише локально")],
-    "where": [("here", "тут"), ("tab", "нова вкладка Warp")],
+    "session": [("new", N_("нова")), ("continue", N_("продовжити останню"))],
+    "remote_control": [(True, N_("з Remote Control")), (False, N_("лише локально"))],
+    "where": [("here", N_("тут")), ("tab", N_("нова вкладка Warp"))],
 }
-LABELS = {"session": "Сесія:", "remote_control": "Телефон:", "where": "Де:"}
+LABELS = {"session": N_("Сесія:"), "remote_control": N_("Телефон:"), "where": N_("Де:")}
 
 
 class SurveyScreen(ModalScreen[Answers | None]):
@@ -57,17 +58,17 @@ class SurveyScreen(ModalScreen[Answers | None]):
         for i, q in enumerate(self.questions):
             current = getattr(self.answers, q)
             t.append("❯ " if i == self.row else "  ", style=ACCENT)
-            t.append(f"{LABELS[q]:<10}", style="bold")
+            t.append(f"{_(LABELS[q]):<10}", style="bold")
             if narrow:
                 t.append("\n    ")
             for value, label in OPTIONS[q]:
                 on = value == current
                 t.append("● " if on else "○ ", style=ACCENT if on else "#6b7079")
-                t.append(f"{label:<{pad}}", style="white" if on else "#6b7079")
+                t.append(f"{_(label):<{pad}}", style="white" if on else "#6b7079")
             t.append("\n")
         if not self.questions:
-            t.append("Питань немає — Enter, щоб стартувати.\n", style="#8a8f98")
-        t.append("\n↑↓ питання · ←→ відповідь · Enter старт · Esc назад", style="italic #8a8f98")
+            t.append(_("Питань немає — Enter, щоб стартувати.") + "\n", style="#8a8f98")
+        t.append("\n" + _("↑↓ питання · ←→ відповідь · Enter старт · Esc назад"), style="italic #8a8f98")
         self.query_one("#survey-body", Static).update(t)
 
     def action_row(self, delta: int) -> None:
@@ -104,7 +105,7 @@ class PromptScreen(ModalScreen[str | None]):
         with Vertical(id="prompt"):
             yield Static(Text(self.title_text, style="bold"))
             yield Input(value=self.value, placeholder=self.placeholder)
-            yield Static(Text("Enter — зберегти · Esc — скасувати", style="italic #8a8f98"))
+            yield Static(Text(_("Enter — зберегти · Esc — скасувати"), style="italic #8a8f98"))
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self.dismiss(event.value.strip() or None)
@@ -128,7 +129,7 @@ class ConfirmScreen(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         with Vertical(id="confirm"):
             yield Static(Text(self.question, style="bold"))
-            yield Static(Text("\ny — так · n / Esc — ні", style="italic #8a8f98"))
+            yield Static(Text("\n" + _("y — так · n / Esc — ні"), style="italic #8a8f98"))
 
     def action_answer(self, yes: bool) -> None:
         self.dismiss(yes)

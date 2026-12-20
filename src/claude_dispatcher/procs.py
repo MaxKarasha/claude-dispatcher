@@ -24,6 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .history import norm
+from .i18n import N_, _
 from .paths import state_dir
 
 WRAPPER_MARK = "/shell-snapshots/snapshot-"
@@ -301,11 +302,11 @@ def describe(pids_depth: list[tuple[int, int]], table: dict[int, "Proc"], ports:
         tree += f"{sep}{_short_name(table[pid].command)} {pid}"
         prev = depth
     if len(pids_depth) > 8:
-        tree += f" … ще {len(pids_depth) - 8}"
+        tree += " … " + _("ще {n}", n=len(pids_depth) - 8)
     first = label.split(" ", 1)[0]
     if first in ("while", "until", "for"):
         target = _wait_target(label)
-        return (f"shell · чекає на {target}" if target else "shell · цикл"), tree, table[pids[0]].command
+        return (_("shell · чекає на {target}", target=target) if target else _("shell · цикл")), tree, table[pids[0]].command
     listening = [p for p in pids if ports.get(p)]
     real = [p for p in pids if _exe(table[p].command) not in SHELLS]
     main = (listening or real or pids)[-1]
@@ -488,8 +489,8 @@ def find(query: str, groups: list[ProcGroup] | None = None) -> ProcGroup:
         hits = [g for g in gs if q in g.label.lower() or q in (g.project or "").lower()]
     if len(hits) == 1:
         return hits[0]
-    raise LookupError("Процес не знайдено" if not hits else
-                      "Кілька процесів підходять: " + ", ".join(f"{g.label[:40]} (PID {g.pid})" for g in hits))
+    raise LookupError(_("Процес не знайдено") if not hits else
+                      _("Кілька процесів підходять: ") + ", ".join(f"{g.label[:40]} (PID {g.pid})" for g in hits))
 
 
 def _alive(pid: int) -> bool:
@@ -507,11 +508,11 @@ def stop(g: ProcGroup, grace: float = 3.0) -> int:
     table = read_ps()
     root = table.get(g.pid)
     if root is None or abs(root.start - g.start) > 2:  # PID міг дістатися іншому процесу
-        raise LookupError(f"«{g.label[:40]}» уже завершився.")
+        raise LookupError(_("«{label}» уже завершився.", label=g.label[:40]))
     mine = _ancestors(table, os.getpid())
     pids = [p for p in subtree(_children(table), g.pid) if not is_claude(table[p].command)]
     if mine & set(pids):
-        raise ValueError("це процес, з якого запущено cdp")
+        raise ValueError(_("це процес, з якого запущено cdp"))
     for p in reversed(pids):  # спершу діти, щоб npm не встиг перезапустити node
         try:
             os.kill(p, signal.SIGTERM)
@@ -531,18 +532,22 @@ def stop(g: ProcGroup, grace: float = 3.0) -> int:
 
 def age_text(sec: float) -> str:
     if sec < 60:
-        return f"{int(sec)} с"
+        return _("{s} с", s=int(sec))
     if sec < 3600:
-        return f"{int(sec // 60)} хв"
+        return _("{m} хв", m=int(sec // 60))
     if sec < 86400:
         h, m = divmod(int(sec // 60), 60)
-        return f"{h} год {m} хв" if m else f"{h} год"
+        return _("{h} год {m} хв", h=h, m=m) if m else _("{h} год", h=h)
     d, h = divmod(int(sec // 3600), 24)
-    return f"{d} дн {h} год" if h else f"{d} дн"
+    return _("{d} дн {h} год", d=d, h=h) if h else _("{d} дн", d=d)
 
 
-STATE_TEXT = {"active": "сесія активна", "detached": "сесія активна, процес відʼєднався",
-              "closed": "сесію закрито", "unknown": "сесія невідома"}
+STATE_TEXT = {"active": N_("сесія активна"), "detached": N_("сесія активна, процес відʼєднався"),
+              "closed": N_("сесію закрито"), "unknown": N_("сесія невідома")}
+
+
+def state_text(state: str) -> str:
+    return _(STATE_TEXT[state]) if state in STATE_TEXT else state
 
 
 def to_json(g: ProcGroup) -> dict:
@@ -550,6 +555,6 @@ def to_json(g: ProcGroup) -> dict:
             "main_command": g.main_command, "tree": g.tree, "pids": g.pids,
             "cwd": str(g.cwd) if g.cwd else None, "project": g.project, "state": g.state,
             "session": {"id": g.session.short_id, "name": g.session.name} if g.session else None,
-            "state_text": STATE_TEXT.get(g.state, g.state), "orphaned": g.orphaned,
+            "state_text": state_text(g.state), "orphaned": g.orphaned,
             "ports": g.ports, "rss_mb": g.rss_mb, "cpu": g.cpu, "age_s": int(g.age_s), "age": age_text(g.age_s),
             "started_at": datetime.fromtimestamp(g.start).isoformat(timespec="seconds")}

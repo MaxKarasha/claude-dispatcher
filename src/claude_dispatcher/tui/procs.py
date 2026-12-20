@@ -12,14 +12,15 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Static
 
 from .. import procs
+from ..i18n import N_, _, plural
 from .projects import keys_line, short_path
 from .survey import ACCENT, ConfirmScreen
 
 STATE_CELL = {
-    "active": ("● активна", "green"),
-    "detached": ("◐ активна", "yellow"),
-    "closed": ("○ закрита", f"bold {ACCENT}"),
-    "unknown": ("○ невідома", f"bold {ACCENT}"),
+    "active": (N_("● активна"), "green"),
+    "detached": (N_("◐ активна"), "yellow"),
+    "closed": (N_("○ закрита"), f"bold {ACCENT}"),
+    "unknown": (N_("○ невідома"), f"bold {ACCENT}"),
 }
 
 
@@ -61,15 +62,15 @@ class ProcessesScreen(Screen):
     def compose(self) -> ComposeResult:
         head = Text()
         head.append(" cdp ", style=f"bold black on {ACCENT}")
-        head.append("  Процеси від сесій Claude", style="bold")
+        head.append("  " + _("Процеси від сесій Claude"), style="bold")
         yield Static(head, id="header")
         yield Static(id="summary")
         table = DataTable(id="table", cursor_type="row")
-        table.add_columns("Що", "Команда", "Де", "Сесія", "Порти", "Живе", "Памʼять", "CPU")
+        table.add_columns(_("Що"), _("Команда"), _("Де"), _("Сесія"), _("Порти"), _("Живе"), _("Памʼять"), "CPU")
         yield table
         yield Static(id="detail")
-        yield Static(keys_line([("↑↓", "вибір"), ("x", "зупинити"), ("o", "відкрити порт"), ("r", "оновити"),
-                                ("Esc", "назад"), ("q", "вийти")]), id="footer")
+        yield Static(keys_line([("↑↓", _("вибір")), ("x", _("зупинити")), ("o", _("відкрити порт")), ("r", _("оновити")),
+                                ("Esc", _("назад")), ("q", _("вийти"))]), id="footer")
 
     def on_mount(self) -> None:
         self.load()
@@ -88,7 +89,7 @@ class ProcessesScreen(Screen):
         except Exception as e:  # ps/lsof зламались — не валимо TUI
             self.items = []
             self.query_one(DataTable).clear()
-            self._set_hint(f"✖ Не вдалося прочитати процеси: {e}")
+            self._set_hint("✖ " + _("Не вдалося прочитати процеси: {error}", error=e))
             return
         self.render_rows()
 
@@ -103,10 +104,11 @@ class ProcessesScreen(Screen):
         cells = []
         for g in self.items:
             state, style = STATE_CELL.get(g.state, (g.state, "#8a8f98"))
+            state = _(state)
             who = f"{state} · {g.session.name}" if g.session and g.session.name != g.project else state
             cells.append((g, cut(who, 24), style, " ".join(f":{p}" for p in g.ports), procs.age_text(g.age_s),
-                          f"{g.rss_mb:.0f} МБ", f"{g.cpu:.0f}%" if g.cpu >= 1 else "—"))
-        heads = ("Сесія", "Порти", "Живе", "Памʼять", "CPU")
+                          _("{mb:.0f} МБ", mb=g.rss_mb), f"{g.cpu:.0f}%" if g.cpu >= 1 else "—"))
+        heads = (_("Сесія"), _("Порти"), _("Живе"), _("Памʼять"), "CPU")
         fixed = sum(max([len(h)] + [len(c[i]) for c in cells]) for h, i in zip(heads, (1, 3, 4, 5, 6)))
         what_w, label_w, where_w = flex_widths(self.size.width or self.app.size.width, fixed, 8)
         for g, who, style, ports, age, mem, cpu in cells:
@@ -125,10 +127,11 @@ class ProcessesScreen(Screen):
             table.move_cursor(row=min(row, len(self.items) - 1))
         orphaned = sum(g.orphaned for g in self.items)
         total = sum(g.rss_mb for g in self.items)
-        parts = [f"{len(self.items)} процесів", f"{orphaned} без живої сесії", f"{total:.0f} МБ"]
+        parts = [plural(len(self.items), ("процес", "процеси", "процесів")), _("{n} без живої сесії", n=orphaned),
+                 _("{mb:.0f} МБ", mb=total)]
         self.query_one("#summary", Static).update(Text(" · ".join(parts), style="#8a8f98"))
         if not self.items:
-            self._set_hint("Жодна сесія Claude зараз нічого не тримає запущеним.")
+            self._set_hint(_("Жодна сесія Claude зараз нічого не тримає запущеним."))
         else:
             self._show_current()
 
@@ -147,17 +150,18 @@ class ProcessesScreen(Screen):
             return
         from datetime import datetime
 
-        who = procs.STATE_TEXT.get(g.state, g.state)
+        who = procs.state_text(g.state)
         if g.session:
-            who += f" «{g.session.name}» ({g.session.short_id})"
+            who += " " + _("«{name}»", name=g.session.name) + f" ({g.session.short_id})"
         started = datetime.fromtimestamp(g.start).strftime("%d.%m %H:%M")
         n = len(g.pids)
-        head = (f"PID {g.pid} · {g.what} · {who} · старт {started} · {n} {'процес' if n == 1 else 'процеси' if n < 5 else 'процесів'}"
-                f" · {g.rss_mb:.0f} МБ" + (f" · http://localhost:{g.ports[0]}" if g.ports else ""))
-        cwd = short_path(g.cwd) if g.cwd else "тека невідома"
+        head = (f"PID {g.pid} · {g.what} · {who} · " + _("старт {started}", started=started) + " · "
+                + plural(n, ("процес", "процеси", "процесів"))
+                + " · " + _("{mb:.0f} МБ", mb=g.rss_mb) + (f" · http://localhost:{g.ports[0]}" if g.ports else ""))
+        cwd = short_path(g.cwd) if g.cwd else _("тека невідома")
         home = str(Path.home())
         main = g.main_command.replace(home + "/", "~/")
-        self._set_hint(f"{head}\nдерево: {g.tree or g.pid}\n{cwd} $ {main}")
+        self._set_hint(f"{head}\n" + _("дерево: {tree}", tree=g.tree or g.pid) + f"\n{cwd} $ {main}")
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         self._show_current()
@@ -178,27 +182,30 @@ class ProcessesScreen(Screen):
             try:
                 n = procs.stop(g)
             except Exception as e:
-                self._set_hint(f"✖ Не вдалося зупинити: {e}")
+                self._set_hint("✖ " + _("Не вдалося зупинити: {error}", error=e))
                 return
-            self.notice = f"✔ Зупинено «{g.label[:50]}»" + (f" і {n - 1} дочірніх" if n > 1 else "") + "."
+            self.notice = ("✔ " + _("Зупинено «{label}»", label=g.label[:50])
+                           + (" " + _("і {children}", children=plural(n - 1, ("дочірній", "дочірні", "дочірніх")))
+                              if n > 1 else "") + ".")
             self.load()
 
-        note = ("Сесія ще активна — якщо Claude чекає на цей процес, він побачить, що той завершився."
-                if g.state in ("active", "detached") else "Сесії вже немає — процес просто висить.")
-        self.app.push_screen(ConfirmScreen(f"Зупинити «{g.label[:60]}» (PID {g.pid})?\n{note}"), done)
+        note = (_("Сесія ще активна — якщо Claude чекає на цей процес, він побачить, що той завершився.")
+                if g.state in ("active", "detached") else _("Сесії вже немає — процес просто висить."))
+        self.app.push_screen(ConfirmScreen(_("Зупинити «{label}» (PID {pid})?", label=g.label[:60], pid=g.pid)
+                                           + f"\n{note}"), done)
 
     def action_open_port(self) -> None:
         g = self.current()
         if g is None or not g.ports:
-            self._set_hint("Цей процес не слухає жодного порту.")
+            self._set_hint(_("Цей процес не слухає жодного порту."))
             return
         url = f"http://localhost:{g.ports[0]}"
         try:
             subprocess.run(["open", url], capture_output=True, timeout=10)
         except (OSError, subprocess.SubprocessError) as e:
-            self._set_hint(f"✖ Не вдалося відкрити {url}: {e}")
+            self._set_hint("✖ " + _("Не вдалося відкрити {url}: {error}", url=url, error=e))
             return
-        self._set_hint(f"✔ Відкрито {url} у браузері.")
+        self._set_hint("✔ " + _("Відкрито {url} у браузері.", url=url))
 
     def action_refresh(self) -> None:
         self.load()

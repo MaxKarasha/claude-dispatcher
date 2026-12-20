@@ -9,6 +9,7 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Static
 
 from .. import sessions as sess
+from ..i18n import _
 from .projects import keys_line
 from .survey import ACCENT, ConfirmScreen
 
@@ -33,15 +34,15 @@ class SessionsScreen(Screen):
     def compose(self) -> ComposeResult:
         head = Text()
         head.append(" cdp ", style=f"bold black on {ACCENT}")
-        head.append("  Сесії Claude", style="bold")
+        head.append("  " + _("Сесії Claude"), style="bold")
         yield Static(head, id="header")
         yield Static(id="summary")
         table = DataTable(id="sessions", cursor_type="row", zebra_stripes=False)
-        table.add_columns("Проєкт", "Гілка", "Де", "Статус", "Старт", "Памʼять", "")
+        table.add_columns(_("Проєкт"), _("Гілка"), _("Де"), _("Статус"), _("Старт"), _("Памʼять"), "")
         yield table
         yield Static(id="hint")
-        yield Static(keys_line([("↑↓", "вибір"), ("Enter", "відкрити у вкладці"), ("x", "закрити"),
-                                ("r", "оновити"), ("Tab", "проєкти"), ("q", "вийти")]), id="footer")
+        yield Static(keys_line([("↑↓", _("вибір")), ("Enter", _("відкрити у вкладці")), ("x", _("закрити")),
+                                ("r", _("оновити")), ("Tab", _("проєкти")), ("q", _("вийти"))]), id="footer")
 
     def on_mount(self) -> None:
         self.load()
@@ -70,19 +71,19 @@ class SessionsScreen(Screen):
             table.add_row(
                 Text(s.project or s.name, style="bold white"),
                 Text(f"⎇ {branches[s.cwd]}" if branches.get(s.cwd) else "", style="green"),
-                Text("● фон" if bg else "▣ вкладка", style=f"bold {ACCENT}" if bg else "#8a8f98"),
+                Text("● " + _("фон") if bg else "▣ " + _("вкладка"), style=f"bold {ACCENT}" if bg else "#8a8f98"),
                 Text(s.status, style="yellow" if s.status == "busy" else "#8a8f98"),
                 Text(s.started_at.strftime("%d.%m %H:%M"), style="#8a8f98"),
-                Text(f"{s.rss_mb:.0f} МБ" if s.rss_mb else "—"),
-                Text("з телефона" if s.from_phone else "", style="italic #8a8f98"),
+                Text(_("{mb:.0f} МБ", mb=s.rss_mb) if s.rss_mb else "—"),
+                Text(_("з телефона") if s.from_phone else "", style="italic #8a8f98"),
                 key=s.short_id,
             )
         total = sum(s.rss_mb or 0 for s in self.items) / 1024
         n_bg = sum(s.kind == "background" for s in self.items)
         self.query_one("#summary", Static).update(
-            Text(f"{len(self.items)} живі · {n_bg} у фоні · {total:.1f} ГБ", style="#8a8f98"))
-        self._set_hint("Немає живих сесій Claude." if not self.items else
-                       "Enter — фонову відкрити у вкладці Warp. x — закрити сесію (розмова збережеться).")
+            Text(_("{n} живі · {bg} у фоні · {gb:.1f} ГБ", n=len(self.items), bg=n_bg, gb=total), style="#8a8f98"))
+        self._set_hint(_("Немає живих сесій Claude.") if not self.items else
+                       _("Enter — фонову відкрити у вкладці Warp. x — закрити сесію (розмова збережеться)."))
 
     def _branches(self) -> dict:
         try:
@@ -102,14 +103,14 @@ class SessionsScreen(Screen):
         if s is None:
             return
         if s.kind != "background":
-            self._set_hint(f"«{s.project or s.name}» уже у вкладці чи вікні — лише перегляд.")
+            self._set_hint(_("«{name}» уже у вкладці чи вікні — лише перегляд.", name=s.project or s.name))
             return
         try:
             sess.open_in_tab(s)
         except Exception as e:  # Warp не запущено, open упав тощо — не валимо TUI
-            self._set_hint(f"✖ Не вдалося відкрити вкладку: {e}")
+            self._set_hint("✖ " + _("Не вдалося відкрити вкладку: {error}", error=e))
             return
-        self._set_hint(f"✔ «{s.project or s.name}» відкрито у новій вкладці Warp.")
+        self._set_hint("✔ " + _("«{name}» відкрито у новій вкладці Warp.", name=s.project or s.name))
 
     def action_stop(self) -> None:
         s = self.current()
@@ -117,7 +118,7 @@ class SessionsScreen(Screen):
             return
         name = s.project or s.name
         if s.protected:
-            self._set_hint(f"«{name}» не закриваю: {s.protected}.")
+            self._set_hint(_("«{name}» не закриваю: {reason}.", name=name, reason=s.protected))
             return
 
         def done(yes: bool) -> None:
@@ -125,13 +126,14 @@ class SessionsScreen(Screen):
                 try:
                     sess.stop(s)
                 except Exception as e:
-                    self._set_hint(f"✖ Не вдалося закрити: {e}")
+                    self._set_hint("✖ " + _("Не вдалося закрити: {error}", error=e))
                     return
                 self.load()
-                self._set_hint(f"✔ «{name}» закрито, розмова збережена.")
+                self._set_hint("✔ " + _("«{name}» закрито, розмова збережена.", name=name))
 
-        where = "фонову сесію" if s.kind == "background" else "сесію у вкладці"
-        self.app.push_screen(ConfirmScreen(f"Закрити {where} «{name}»?\nРозмова збережеться — потім «Продовжити останню»."), done)
+        where = _("фонову сесію") if s.kind == "background" else _("сесію у вкладці")
+        self.app.push_screen(ConfirmScreen(_("Закрити {where} «{name}»?\nРозмова збережеться — потім «Продовжити останню».",
+                                             where=where, name=name)), done)
 
     def action_refresh(self) -> None:
         self.load()

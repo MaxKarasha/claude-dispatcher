@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from .i18n import _
 from .paths import state_dir
 
 STATUSES = ("created", "started", "in-background", "attached", "failed")
@@ -99,7 +100,7 @@ def wait_for(tid: str, statuses: set[str], timeout: float = 15.0, mark_failed: b
     t = get(tid)
     if t.status in statuses or not mark_failed:
         return t
-    return update(tid, status="failed", error=f"Сесія не підтвердила старт за {timeout:g} с")
+    return update(tid, status="failed", error=_("Сесія не підтвердила старт за {timeout:g} с", timeout=timeout))
 
 
 def list_recent(days: int = 1) -> list[Ticket]:

@@ -13,6 +13,7 @@ from pathlib import Path
 from . import catalog, gitinfo, history
 from .catalog import Entry
 from .history import norm
+from .i18n import _
 from .paths import state_dir
 
 CACHE_TTL = 600  # секунд
@@ -24,7 +25,7 @@ class ProjectNotFound(Exception):
 
 class AmbiguousProject(Exception):
     def __init__(self, query: str, candidates: list["Project"]):
-        super().__init__(f"Кілька проєктів підходять під «{query}»")
+        super().__init__(_("Кілька проєктів підходять під «{query}»", query=query))
         self.candidates = candidates
 
 
@@ -144,7 +145,7 @@ def resolve(query: str, archived: bool = False) -> Project:
     if len(exact) == 1:
         return exact[0]
     if not exact:
-        raise ProjectNotFound(f"Проєкт «{query}» не знайдено")
+        raise ProjectNotFound(_("Проєкт «{query}» не знайдено", query=query))
     raise AmbiguousProject(query, exact)
 
 
