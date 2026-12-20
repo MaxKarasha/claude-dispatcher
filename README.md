@@ -39,9 +39,11 @@
 Потрібні macOS, Warp, [Claude Code](https://code.claude.com) з підпискою claude.ai і [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv tool install git+https://github.com/MaxKarasha/claude-dispatcher
+uv tool install claude-dispatcher
 cdp
 ```
+
+Або `pipx install claude-dispatcher`. Найсвіжіше з GitHub: `uv tool install git+https://github.com/MaxKarasha/claude-dispatcher`.
 
 ## Швидкий старт
 

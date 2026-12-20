@@ -38,9 +38,11 @@ The dispatcher has no app, backend or bot behind it. It's a regular Claude Code 
 Requires macOS, Warp, [Claude Code](https://code.claude.com) with a claude.ai subscription, and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv tool install git+https://github.com/MaxKarasha/claude-dispatcher
+uv tool install claude-dispatcher
 cdp
 ```
+
+Or `pipx install claude-dispatcher`. Latest from GitHub: `uv tool install git+https://github.com/MaxKarasha/claude-dispatcher`.
 
 ## Quick start
 
