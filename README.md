@@ -2,6 +2,8 @@
 
 Диспетчер сесій [Claude Code](https://code.claude.com) для macOS і [Warp](https://www.warp.dev).
 
+[English](README.en.md)
+
 > **Версія 0.6.0.** Перевірено на macOS + Warp + Claude Code 2.1.334.
 
 Дві проблеми, які він розвʼязує:
