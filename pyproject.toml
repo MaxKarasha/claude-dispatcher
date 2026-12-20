@@ -1,11 +1,27 @@
 [project]
 name = "claude-dispatcher"
 version = "0.7.0"
-description = "Диспетчер сесій Claude Code для macOS і Warp: картки проєктів, запуск із телефона, живі сесії"
-readme = "README.md"
+description = "Start Claude Code sessions in any project on your Mac from your phone: a Remote Control dispatcher, project cards, live sessions and orphaned processes (macOS + Warp)"
+readme = "README.en.md"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = ["textual>=0.80", "tomlkit>=0.12"]
+authors = [{ name = "Maksym Karasha" }]
+keywords = ["claude", "claude-code", "remote-control", "warp", "macos", "cli", "tui", "ai-agents"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://github.com/MaxKarasha/claude-dispatcher"
+Repository = "https://github.com/MaxKarasha/claude-dispatcher"
+Issues = "https://github.com/MaxKarasha/claude-dispatcher/issues"
 
 [project.scripts]
 cdp = "claude_dispatcher.cli:main"

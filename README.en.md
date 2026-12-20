@@ -4,7 +4,7 @@ Start [Claude Code](https://code.claude.com) sessions in any project on your Mac
 
 > **Version 0.7.0.** Tested on macOS + Warp + Claude Code 2.1.334. The interface is in English or Ukrainian ([language](#language)).
 
-[Українською](README.md)
+[Українською](https://github.com/MaxKarasha/claude-dispatcher/blob/main/README.md)
 
 ## The problem
 
@@ -21,7 +21,7 @@ Claude Code's Remote Control lets you continue a running session from the Claude
 
 The dispatcher has no app, backend or bot behind it. It's a regular Claude Code session: `CLAUDE.md` gives it the role, and `.claude/settings.json` allows only `./cdp` subcommands. The allowlist, not the prompt, is what keeps it from doing anything else.
 
-![The dispatcher tab on the Mac (UI in Ukrainian)](docs/images/05-dispatcher.svg)
+![The dispatcher tab on the Mac (UI in Ukrainian)](https://raw.githubusercontent.com/MaxKarasha/claude-dispatcher/main/docs/images/05-dispatcher.svg)
 
 ## Features
 
@@ -84,7 +84,7 @@ The phone dispatcher follows the same setting: it gets its instructions from `hu
 
 ## Resources
 
-The dispatcher is always on, so it has to be light. Measured on a MacBook Air M1 (details in the [spike results](docs/spike-results.md)):
+The dispatcher is always on, so it has to be light. Measured on a MacBook Air M1 (details in the [spike results](https://github.com/MaxKarasha/claude-dispatcher/blob/main/docs/spike-results.md)):
 
 | What | Idle memory | CPU |
 |---|---|---|
@@ -103,10 +103,10 @@ The dispatcher is always on, so it has to be light. Measured on a MacBook Air M1
 
 ## Documentation (Ukrainian)
 
-- [Architecture](docs/architecture.md): diagrams, components, files, security.
-- [User journeys](docs/user-journeys.md): typical tasks with mockups.
-- [Spike results](docs/spike-results.md): what was verified in practice, measurements.
+- [Architecture](https://github.com/MaxKarasha/claude-dispatcher/blob/main/docs/architecture.md): diagrams, components, files, security.
+- [User journeys](https://github.com/MaxKarasha/claude-dispatcher/blob/main/docs/user-journeys.md): typical tasks with mockups.
+- [Spike results](https://github.com/MaxKarasha/claude-dispatcher/blob/main/docs/spike-results.md): what was verified in practice, measurements.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/MaxKarasha/claude-dispatcher/blob/main/LICENSE)
