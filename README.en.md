@@ -2,7 +2,7 @@
 
 Start [Claude Code](https://code.claude.com) sessions in any project on your Mac, from your phone. A session dispatcher for macOS and [Warp](https://www.warp.dev).
 
-> **Version 0.6.0.** Tested on macOS + Warp + Claude Code 2.1.334. The interface (terminal screens and the dispatcher's buttons) is in Ukrainian for now.
+> **Version 0.7.0.** Tested on macOS + Warp + Claude Code 2.1.334. The interface is in English or Ukrainian ([language](#language)).
 
 [Українською](README.md)
 
@@ -68,6 +68,20 @@ cdp
 
 Under the hood: each launch writes a small JSON ticket that the new tab marks as started. If the tab doesn't confirm within 15 seconds (say, Warp isn't running), cdp falls back to a background session with `claude --bg --remote-control`.
 
+## Language
+
+Screens, commands, `--help` and the dispatcher's buttons are in English or Ukrainian. The first match wins:
+
+1. the `CDP_LANG` environment variable: `CDP_LANG=en` or `CDP_LANG=uk`;
+2. `~/.config/cdp/config.toml`:
+   ```toml
+   [ui]
+   lang = "en"   # or "uk"
+   ```
+3. automatic: Ukrainian if it's among your macOS preferred languages (System Settings → General → Language & Region) or `LANG`/`LC_ALL`/`LC_MESSAGES` starts with `uk`; English otherwise.
+
+The phone dispatcher follows the same setting: it gets its instructions from `hub/CLAUDE.en.md` (or `hub/CLAUDE.md` for Ukrainian) and is called "Dispatcher". After switching the language, restart `cdp dispatcher`; if you edited `~/.config/cdp/hub/CLAUDE.md` by hand, add `--reset-hub`.
+
 ## Resources
 
 The dispatcher is always on, so it has to be light. Measured on a MacBook Air M1 (details in the [spike results](docs/spike-results.md)):
@@ -86,7 +100,6 @@ The dispatcher is always on, so it has to be light. Measured on a MacBook Air M1
 - The Mac must stay awake. With the lid closed a MacBook sleeps and the dispatcher doesn't answer.
 - The dispatcher is started manually and doesn't come back after a reboot.
 - The background fallback works only in folders Claude already trusts.
-- The UI is in Ukrainian.
 
 ## Documentation (Ukrainian)
 

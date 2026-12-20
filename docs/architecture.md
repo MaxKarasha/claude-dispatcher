@@ -324,7 +324,7 @@ flowchart LR
 ```
 ~/.config/cdp/
 ├── projects.toml          # каталог проєктів — твій, редагуєш руками або з cdp
-├── config.toml            # поведінка: які питання ставити, відповіді за замовчуванням
+├── config.toml            # поведінка: які питання ставити, відповіді за замовчуванням, мова інтерфейсу
 └── hub/                   # тека диспетчера
 ~/.local/state/cdp/
 ├── registry.json          # кеш: останнє використання, git-дані
@@ -367,6 +367,9 @@ session = "new"            # new | continue
 remote_control = true
 where = "here"             # here | tab
 permission_mode = "default"
+
+[ui]
+lang = "uk"                # uk | en; без поля — CDP_LANG або мова macOS
 ```
 
 ## 10. Структура коду
@@ -389,7 +392,8 @@ claude-dispatcher/
 │   ├── dispatcher.py       # cdp dispatcher: тека-хаб + exec сервера Remote Control
 │   ├── sessions.py         # claude agents --json + ps → живі сесії
 │   ├── procs.py            # ps + lsof → процеси від сесій, сироти, зупинка піддерева
-│   ├── hub/                # шаблони CLAUDE.md і settings.json для хабу
+│   ├── i18n.py, i18n_en.py # мова інтерфейсу (uk | en) і англійські переклади
+│   ├── hub/                # шаблони CLAUDE.md, CLAUDE.en.md і settings.json для хабу
 │   └── tui/                # Textual: картки, пошук, опитувальник, екран сесій
 └── tests/
 ```
