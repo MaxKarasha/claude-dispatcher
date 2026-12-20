@@ -21,7 +21,7 @@ Claude Code's Remote Control lets you continue a running session from the Claude
 
 The dispatcher has no app, backend or bot behind it. It's a regular Claude Code session: `CLAUDE.md` gives it the role, and `.claude/settings.json` allows only `./cdp` subcommands. The allowlist, not the prompt, is what keeps it from doing anything else.
 
-![The dispatcher tab on the Mac (UI in Ukrainian)](https://raw.githubusercontent.com/MaxKarasha/claude-dispatcher/main/docs/images/05-dispatcher.svg)
+<img src="https://raw.githubusercontent.com/MaxKarasha/claude-dispatcher/main/docs/images/article/flow.jpg" alt="How it works: from a tap on the phone to Claude in the right folder" width="540">
 
 ## Features
 
