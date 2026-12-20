@@ -1,5 +1,16 @@
 import pytest
 
+from claude_dispatcher import i18n
+
+
+@pytest.fixture(autouse=True)
+def lang_uk(monkeypatch):
+    """Тести перевіряють українські рядки: мова — `uk` незалежно від налаштувань машини."""
+    monkeypatch.setenv("CDP_LANG", "uk")
+    i18n.set_lang(None)
+    yield
+    i18n.set_lang(None)
+
 
 @pytest.fixture
 def tmp_env(tmp_path, monkeypatch):

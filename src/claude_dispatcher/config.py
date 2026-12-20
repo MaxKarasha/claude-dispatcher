@@ -12,6 +12,7 @@ from typing import Literal
 import tomlkit
 
 from .history import norm
+from .i18n import _
 from .paths import config_dir, state_dir
 
 QUESTIONS = ("session", "remote_control", "where")
@@ -53,7 +54,7 @@ def load() -> Config:
     try:
         doc = tomlkit.parse(f.read_text(encoding="utf-8")).unwrap()
     except Exception as e:
-        raise ConfigError(f"{f}: {e}. Виправ файл і спробуй ще раз.") from e
+        raise ConfigError(_("{file}: {error}. Виправ файл і спробуй ще раз.", file=f, error=e)) from e
     survey = doc.get("survey") if isinstance(doc.get("survey"), dict) else {}
     defaults = doc.get("defaults") if isinstance(doc.get("defaults"), dict) else {}
     raw_ask = survey.get("ask", list(QUESTIONS))
@@ -64,6 +65,17 @@ def load() -> Config:
         defaults=_answers_from(defaults, Answers()),
         permission_mode=pm if isinstance(pm, str) and pm not in ("", "default") else None,
     )
+
+
+def ui_lang() -> str | None:
+    """`[ui] lang` з config.toml без помилок: файл зламаний чи поля немає — None."""
+    try:
+        doc = tomlkit.parse((config_dir() / "config.toml").read_text(encoding="utf-8")).unwrap()
+    except Exception:
+        return None
+    ui = doc.get("ui")
+    v = ui.get("lang") if isinstance(ui, dict) else None
+    return v if isinstance(v, str) else None
 
 
 def _answers_file() -> Path:
