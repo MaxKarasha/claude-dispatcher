@@ -12,9 +12,9 @@ from importlib import resources
 from pathlib import Path
 from typing import NoReturn
 
+from .i18n import N_, _, lang
 from .paths import config_dir
-
-from .sessions import DISPATCHER_NAME as SERVER_NAME
+from .sessions import dispatcher_name
 
 
 def hub_dir() -> Path:
@@ -23,6 +23,13 @@ def hub_dir() -> Path:
 
 def _template(name: str) -> str:
     return resources.files("claude_dispatcher").joinpath("hub", name).read_text(encoding="utf-8")
+
+
+def _template_for(name: str) -> str:
+    """Шаблон мовою інтерфейсу: для англійської CLAUDE.md береться з CLAUDE.en.md (settings.json спільний)."""
+    if name == "CLAUDE.md" and lang() == "en":
+        return _template("CLAUDE.en.md")
+    return _template(name)
 
 
 def _state_file(hub: Path) -> Path:
@@ -65,12 +72,12 @@ def ensure_hub(force: bool = False) -> Path:
     """Створює або оновлює теку-хаб.
 
     CLAUDE.md і settings.json оновлюються до нового шаблону, лише якщо користувач їх не змінював
-    (або з force). Обгортка ./cdp оновлюється завжди.
+    (або з force). Обгортка ./cdp оновлюється завжди. CLAUDE.md — мовою інтерфейсу (CLAUDE.en.md для англійської).
     """
     hub = hub_dir()
     (hub / ".claude").mkdir(parents=True, exist_ok=True)
     for src, dst in (("CLAUDE.md", hub / "CLAUDE.md"), ("settings.json", hub / ".claude" / "settings.json")):
-        new = _template(src)
+        new = _template_for(src)
         if dst.exists() and not force:
             current = dst.read_text(encoding="utf-8")
             if current == new or not _written_by_cdp(hub, src, current):
@@ -83,17 +90,18 @@ def ensure_hub(force: bool = False) -> Path:
     return hub
 
 
-PHONE_CHEATSHEET = """
+PHONE_CHEATSHEET = N_("""
 З телефона: застосунок Claude → «Код» → сесія «Диспетчер…» (вона завжди в списку).
   Напиши будь-що (або просто відкрий, якщо кнопки вже чекають) → тисни проєкт → «Нова» чи «Продовжити».
   Можна й текстом: «shop-api», «3 продовж», «що працює», «відкрий shop-api», «закрий shop-api», «процеси», «запуски».
   Закінчив у проєкті — напиши там /exit: Claude завершиться, вкладка на Маці закриється.
-"""
+""")
 
 
 def _server_argv(light: bool) -> list[str]:
-    argv = ["claude", "remote-control", "--name", SERVER_NAME]
-    argv += ["--no-create-session-in-dir"] if light else ["--remote-control-session-name-prefix", SERVER_NAME]
+    name = dispatcher_name()
+    argv = ["claude", "remote-control", "--name", name]
+    argv += ["--no-create-session-in-dir"] if light else ["--remote-control-session-name-prefix", name]
     return argv
 
 
@@ -154,10 +162,11 @@ def _launch_from_menu(req) -> str:
 
     project = next((p for p in registry.load(use_cache=False) if p.path == req.project_path), None)
     if project is None:
-        return "✖ Проєкт зник із каталогу"
+        return "✖ " + _("Проєкт зник із каталогу")
     t = launch.start(project, replace(req.answers, where="tab"), permission_mode=config.load().permission_mode)
-    return {"started": f"✔ {project.name}: відкрито нову вкладку Warp",
-            "in-background": f"◐ {project.name}: вкладка не відкрилась, запущено у фоні ({t.bg_session_id})",
+    return {"started": "✔ " + _("{name}: відкрито нову вкладку Warp", name=project.name),
+            "in-background": "◐ " + _("{name}: вкладка не відкрилась, запущено у фоні ({id})",
+                                      name=project.name, id=t.bg_session_id),
             }.get(t.status, f"✖ {project.name}: {t.error}")
 
 
@@ -165,7 +174,7 @@ def _check_claude() -> None:
     import shutil
 
     if shutil.which("claude") is None:
-        print("cdp: команду claude не знайдено в PATH — встанови Claude Code або додай його в PATH.", file=sys.stderr)
+        print("cdp: " + _("команду claude не знайдено в PATH — встанови Claude Code або додай його в PATH."), file=sys.stderr)
         raise SystemExit(127)
 
 
@@ -206,14 +215,14 @@ def run(light: bool = False, menu: bool = True):
                 if rc == 3:
                     break
             elif key in QUIT_KEYS:
-                print("\nЗупинити диспетчер? Телефон більше не зможе запускати проєкти. [y/n] ", end="", flush=True)
+                print("\n" + _("Зупинити диспетчер? Телефон більше не зможе запускати проєкти. [y/n] "), end="", flush=True)
                 if _read_key(timeout=None) in YES_KEYS:
                     break
     except KeyboardInterrupt:
         pass
     finally:
         server.stop()
-        print("\nДиспетчер зупинено.")
+        print("\n" + _("Диспетчер зупинено."))
     return 0
 
 
@@ -263,30 +272,32 @@ BOLD, RESET = "\x1b[1m", "\x1b[0m"
 
 def _draw_status(server: "Server", light: bool) -> None:
     alive = server.alive()
-    lines = ["\x1b[2J\x1b[H", "\x1b[1;30;48;2;217;119;87m cdp \x1b[0m  " + BOLD + "Диспетчер" + RESET, ""]
+    lines = ["\x1b[2J\x1b[H", "\x1b[1;30;48;2;217;119;87m cdp \x1b[0m  " + BOLD + _("Диспетчер") + RESET, ""]
     if alive:
-        mode = "лише сервер (--light)" if light else "сервер + постійна сесія-диспетчер"
-        lines.append(f"\x1b[32m●\x1b[0m працює · {mode} · ≈{_tree_mb(server.proc.pid):.0f} МБ")
+        mode = _("лише сервер (--light)") if light else _("сервер + постійна сесія-диспетчер")
+        lines.append("\x1b[32m●\x1b[0m " + _("працює · {mode} · ≈{mb:.0f} МБ", mode=mode, mb=_tree_mb(server.proc.pid)))
     else:
-        lines.append("\x1b[31m✖ сервер зупинився\x1b[0m — натисни q і запусти cdp dispatcher знову")
+        lines.append("\x1b[31m✖ " + _("сервер зупинився") + "\x1b[0m — " + _("натисни q і запусти cdp dispatcher знову"))
     if server.env_url:
-        lines.append(f"  посилання для телефона: {server.env_url}")
-    lines += [PHONE_CHEATSHEET.rstrip(), "",
-              "\x1b[1;30;47m m \x1b[0m меню cdp (відкривається й закривається, памʼять не тримає)    "
-              "\x1b[1;30;47m q \x1b[0m зупинити диспетчер"]
+        lines.append("  " + _("посилання для телефона: {url}", url=server.env_url))
+    lines += [_(PHONE_CHEATSHEET).rstrip(), "",
+              "\x1b[1;30;47m m \x1b[0m " + _("меню cdp (відкривається й закривається, памʼять не тримає)") + "    "
+              "\x1b[1;30;47m q \x1b[0m " + _("зупинити диспетчер")]
     print("\n".join(lines), flush=True)
 
 
 def _exec_server(hub: Path, light: bool) -> NoReturn:
     """Старий режим: вкладка повністю віддається серверу Remote Control."""
-    print(f"✔ Тека диспетчера: {hub}")
+    print("✔ " + _("Тека диспетчера: {hub}", hub=hub))
     if light:
-        print(f"✔ Remote Control: сервер «{SERVER_NAME}» без сесії в простої (≈150 МБ). На телефоні: Devices → New session")
+        print("✔ " + _("Remote Control: сервер «{name}» без сесії в простої (≈150 МБ). На телефоні: Devices → New session",
+                       name=dispatcher_name()))
     else:
-        print(f"✔ Remote Control: сервер «{SERVER_NAME}» з однією постійною сесією-диспетчером (≈450 МБ)")
-    print("ℹ Мак не має засинати, поки тебе немає. Кришка закрита = сон.")
-    print(PHONE_CHEATSHEET)
-    print("── далі працює claude remote-control · Ctrl+C — зупинити ──", flush=True)
+        print("✔ " + _("Remote Control: сервер «{name}» з однією постійною сесією-диспетчером (≈450 МБ)",
+                       name=dispatcher_name()))
+    print("ℹ " + _("Мак не має засинати, поки тебе немає. Кришка закрита = сон."))
+    print(_(PHONE_CHEATSHEET))
+    print("── " + _("далі працює claude remote-control · Ctrl+C — зупинити") + " ──", flush=True)
     os.chdir(hub)
     argv = _server_argv(light)
     os.execvp(argv[0], argv)
