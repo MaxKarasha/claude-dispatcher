@@ -1,6 +1,6 @@
 [project]
 name = "claude-dispatcher"
-version = "0.7.0"
+version = "0.7.1"
 description = "Start Claude Code sessions in any project on your Mac from your phone: a Remote Control dispatcher, project cards, live sessions and orphaned processes (macOS + Warp)"
 readme = "README.en.md"
 license = "MIT"

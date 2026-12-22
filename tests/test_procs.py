@@ -175,9 +175,9 @@ def test_cli_stop_by_pid(world, monkeypatch, capsys):
     monkeypatch.setattr(sessions, "list_live", lambda: world["sessions"])
     stopped = []
     monkeypatch.setattr(procs, "stop", lambda g: stopped.append(g.pid) or 1)
-    assert main(["procs", "--stop", "300"]) == 0
+    assert main(["kill", "300"]) == 0
     assert stopped == [300] and "Зупинено" in capsys.readouterr().out
-    assert main(["procs", "--stop", "4242"]) == 1
+    assert main(["kill", "4242"]) == 1
 
 
 def test_cli_stop_by_port_and_json_has_human_fields(world, monkeypatch, capsys):
@@ -185,7 +185,7 @@ def test_cli_stop_by_port_and_json_has_human_fields(world, monkeypatch, capsys):
     monkeypatch.setattr(sessions, "list_live", lambda: world["sessions"])
     stopped = []
     monkeypatch.setattr(procs, "stop", lambda g: stopped.append(g.pid) or 3)
-    assert main(["procs", "--stop", ":5310", "--json"]) == 0
+    assert main(["kill", ":5310", "--json"]) == 0
     assert stopped == [200]
     import json
     assert json.loads(capsys.readouterr().out) == {"status": "stopped", "pid": 200, "label": "npm run dev -- --port 5310",
@@ -208,9 +208,17 @@ def test_hub_teaches_dispatcher_about_procs(tmp_env):
     from claude_dispatcher import dispatcher
     hub = dispatcher.ensure_hub()
     text = (hub / "CLAUDE.md").read_text()
-    assert "./cdp procs --json" in text and "./cdp procs --stop" in text and "«Процеси»" in text
+    assert "./cdp procs --json" in text and "./cdp kill" in text and "procs --stop" not in text and "«Процеси»" in text
     import json
-    assert "Bash(./cdp procs*)" in json.loads((hub / ".claude" / "settings.json").read_text())["permissions"]["allow"]
+    allow = json.loads((hub / ".claude" / "settings.json").read_text())["permissions"]["allow"]
+    assert "Bash(./cdp procs*)" in allow and "Bash(./cdp kill*)" in allow
+
+
+def test_procs_is_read_only(world, monkeypatch, capsys):
+    """Дозвіл `./cdp procs*` не має давати зупинку: стара форма --stop лише підказує нову команду."""
+    monkeypatch.setattr(procs, "stop", lambda g: pytest.fail("procs не має нічого зупиняти"))
+    assert main(["procs", "--stop", "300"]) == 2
+    assert "cdp kill 300" in capsys.readouterr().out
 
 
 def test_describes_what_where_and_tree(world):

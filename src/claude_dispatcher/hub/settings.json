@@ -9,6 +9,7 @@
       "Bash(./cdp open*)",
       "Bash(./cdp stop*)",
       "Bash(./cdp status*)",
+      "Bash(./cdp kill*)",
       "Bash(./cdp procs*)"
     ]
   },

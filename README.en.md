@@ -2,7 +2,7 @@
 
 Start [Claude Code](https://code.claude.com) sessions in any project on your Mac, from your phone. A session dispatcher for macOS and [Warp](https://www.warp.dev).
 
-> **Version 0.7.0.** Tested on macOS + Warp + Claude Code 2.1.334. The interface is in English or Ukrainian ([language](#language)).
+> **Version 0.7.1.** Tested on macOS + Warp + Claude Code 2.1.334. The interface is in English or Ukrainian ([language](#language)).
 
 [Українською](https://github.com/MaxKarasha/claude-dispatcher/blob/main/README.md)
 
@@ -55,6 +55,7 @@ Or `pipx install claude-dispatcher`. Latest from GitHub: `uv tool install git+ht
 | `cdp sessions` | Live sessions; Enter opens a background one in Warp; `x` closes |
 | `cdp stop <session>` | Close a session, background or in a tab; the conversation is kept |
 | `cdp procs` | Processes started by sessions; `x` stops one |
+| `cdp kill <PID, port or name>` | Stop a process with its children |
 | `cdp dispatcher` | Phone dispatcher (leave it running in a Warp tab) |
 | `cdp list` / `add` / `rename` / `archive` / `unarchive` / `edit` | Project catalog |
 | `cdp start <project> --tab --rc` | Launch without the survey (this is what the dispatcher calls) |
@@ -83,6 +84,8 @@ Screens, commands, `--help` and the dispatcher's buttons are in English or Ukrai
 3. automatic: Ukrainian if it's among your macOS preferred languages (System Settings → General → Language & Region) or `LANG`/`LC_ALL`/`LC_MESSAGES` starts with `uk`; English otherwise.
 
 The phone dispatcher follows the same setting: it gets its instructions from `hub/CLAUDE.en.md` (or `hub/CLAUDE.md` for Ukrainian) and is called "Dispatcher". After switching the language, restart `cdp dispatcher`; if you edited `~/.config/cdp/hub/CLAUDE.md` by hand, add `--reset-hub`.
+
+To let the phone dispatcher see processes but not stop them, remove `"Bash(./cdp kill*)"` from `~/.config/cdp/hub/.claude/settings.json`.
 
 ## Resources
 

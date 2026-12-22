@@ -252,20 +252,29 @@ def cmd_stop(a) -> int:
     return 0
 
 
+def cmd_kill(a) -> int:
+    """Окрема від `procs` команда: у дозволах хабу перегляд і зупинку можна розвести."""
+    from . import procs
+
+    try:
+        g = procs.find(a.process)
+        n = procs.stop(g)
+    except (LookupError, ValueError, OSError) as e:
+        _emit({"status": "failed", "error": str(e)}, a.json, str(e))
+        return 1
+    _emit({"status": "stopped", "pid": g.pid, "label": g.label, "count": n}, a.json,
+          "✔ " + _("Зупинено «{label}» (PID {pid})", label=g.label[:60], pid=g.pid)
+          + (" " + _("і {children}", children=plural(n - 1, ("дочірній", "дочірні", "дочірніх"))) if n > 1 else ""))
+    return 0
+
+
 def cmd_procs(a) -> int:
     from . import procs
 
-    if a.stop:
-        try:
-            g = procs.find(a.stop)
-            n = procs.stop(g)
-        except (LookupError, ValueError, OSError) as e:
-            _emit({"status": "failed", "error": str(e)}, a.json, str(e))
-            return 1
-        _emit({"status": "stopped", "pid": g.pid, "label": g.label, "count": n}, a.json,
-              "✔ " + _("Зупинено «{label}» (PID {pid})", label=g.label[:60], pid=g.pid)
-              + (" " + _("і {children}", children=plural(n - 1, ("дочірній", "дочірні", "дочірніх"))) if n > 1 else ""))
-        return 0
+    if a.stop is not None:  # до 0.7.1 зупиняло тут; тепер procs лише читає
+        msg = _("`cdp procs` лише показує процеси. Зупинити: cdp kill {target}", target=a.stop)
+        _emit({"status": "failed", "error": msg}, a.json, msg)
+        return 2
     gs = procs.scan()
     if a.json:
         print(json.dumps([procs.to_json(g) for g in gs], ensure_ascii=False))
@@ -364,11 +373,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_stop)
 
-    s = sub.add_parser("procs", help=_("процеси від сесій Claude: сервери, скрипти; зупинити забуте"))
+    s = sub.add_parser("procs", help=_("процеси від сесій Claude: сервери, скрипти"))
     s.add_argument("--json", action="store_true")
     s.add_argument("--plain", action="store_true", help=_("простий текст без TUI"))
-    s.add_argument("--stop", metavar=_("PID|порт|назва"), help=_("зупинити процес разом із дочірніми"))
+    s.add_argument("--stop", help=argparse.SUPPRESS)
     s.set_defaults(func=cmd_procs)
+
+    s = sub.add_parser("kill", help=_("зупинити процес разом із дочірніми"))
+    s.add_argument("process", metavar=_("PID|порт|назва"))
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_kill)
 
     s = sub.add_parser("dispatcher", help=_("запустити диспетчер (сервер Remote Control)"))
     s.add_argument("--reset-hub", action="store_true", help=_("перезаписати CLAUDE.md і settings.json хабу шаблонами"))
